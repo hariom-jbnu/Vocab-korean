@@ -1,14 +1,17 @@
 /**
  * Start the API server. In production mode it also serves the built website
- * from dist/web, so one process runs everything.
+ * from dist/web, so one process runs everything. Run it with tsx (npm run dev:api)
+ * or as the bundled dist/server/index.js (npm run build, then npm start).
  */
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ConfigError, loadConfig } from './config';
 import { createContainer } from './container';
 import { createApp } from './http/app';
 import { createLogger } from './logger';
+import { WEB_DIR } from './paths';
 import { APP_VERSION } from './version';
 
 function start() {
@@ -36,14 +39,14 @@ function start() {
   const app = createApp(container, { secureCookies: config.secureCookies, trustProxy: config.trustProxy, publicUrl: config.publicUrl });
 
   if (config.production) {
-    const index = 'dist/web/index.html';
+    const index = join(WEB_DIR, 'index.html');
     if (!existsSync(index)) {
-      log.fatal('No built website found. Run "npm run build" first.');
+      log.fatal({ looked: index }, 'No built website found. Run "npm run build" first.');
       process.exit(1);
     }
     // Hashed file names never change, so browsers may cache them for a year.
-    app.use('/assets/*', serveStatic({ root: './dist/web', onFound: (_path, ctx) => ctx.header('Cache-Control', 'public, max-age=31536000, immutable') }));
-    app.use('*', serveStatic({ root: './dist/web' }));
+    app.use('/assets/*', serveStatic({ root: WEB_DIR, onFound: (_path, ctx) => ctx.header('Cache-Control', 'public, max-age=31536000, immutable') }));
+    app.use('*', serveStatic({ root: WEB_DIR }));
     // Any other page is handled by the website's router.
     const html = readFileSync(index, 'utf8');
     app.get('*', (ctx) => ctx.html(html));

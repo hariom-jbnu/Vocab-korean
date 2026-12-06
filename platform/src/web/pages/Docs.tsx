@@ -15,6 +15,7 @@ const SECTIONS = [
   ['safety', 'Reports and moderation'],
   ['data', 'How data is stored'],
   ['api', 'API'],
+  ['docker', 'Run it on a server'],
   ['scaling', 'Going to production'],
 ] as const;
 
@@ -351,6 +352,43 @@ export function DocsPage() {
           Everything the site does goes through a small JSON API. The <Link to="/docs/api">API reference</Link> lists every route, who may call it, and the exact fields it accepts. It is built from
           the running server's OpenAPI 3.1 document (<a href="/api/openapi.json">/api/openapi.json</a>), which you can import into Postman, Insomnia or Bruno. A test keeps the document and the server
           in step.
+        </p>
+
+        <h2 id="docker">Run it on a server</h2>
+        <p>
+          The whole site is one Docker image: the API, the website and the Korean library. Everything it stores (database, uploads, backups) lives in one volume, so the container itself can be
+          replaced at any time. From the <code>platform</code> folder:
+        </p>
+        <pre>
+          <code>{`docker compose up -d --build          start on http://localhost:8787
+docker compose logs -f                follow the logs (JSON lines)
+docker compose down                   stop; the data volume is kept`}</code>
+        </pre>
+        <p>The first start creates the database and adds the Korean library. Nobody is an admin yet: sign up on the site, then make your account an admin from the server:</p>
+        <pre>
+          <code>{`docker compose exec app node dist/server/admin.js promote <your username>
+docker compose exec app node dist/server/admin.js list`}</code>
+        </pre>
+        <p>Backups can be taken while the site runs. Copy them off the server too, so a lost disk does not take the backups with it:</p>
+        <pre>
+          <code>{`docker compose exec app node dist/server/backup.js
+docker compose cp app:/data/backups ./vocab-backups`}</code>
+        </pre>
+        <p>To restore, stop the site first. The database being replaced is kept next to it, so a restore can be undone:</p>
+        <pre>
+          <code>{`docker compose stop app
+docker compose run --rm app node dist/server/restore.js /data/backups/vocab-<time>.db
+docker compose start app`}</code>
+        </pre>
+        <p>On a new server, restore from the copied folder before the first start:</p>
+        <pre>
+          <code>{`docker compose run --rm -v "$PWD/vocab-backups:/restore:ro" app node dist/server/restore.js /restore/vocab-<time>.db
+docker compose up -d`}</code>
+        </pre>
+        <p>
+          The container runs as an unprivileged user with a read-only file system and no extra capabilities, and only this computer can reach it until you change the port line in{' '}
+          <code>compose.yaml</code>. For a public site, put a reverse proxy such as Caddy in front for https, and set <code>PUBLIC_URL</code>, <code>BASE_DOMAIN</code> and{' '}
+          <code>TRUST_PROXY=true</code>.
         </p>
 
         <h2 id="scaling">Going to production</h2>

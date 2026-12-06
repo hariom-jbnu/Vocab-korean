@@ -5,15 +5,21 @@
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { command } from './cli';
 import { loadConfig } from './config';
+import { PLAN_DIR } from './paths';
 import { createContainer } from './container';
 import { importKoreanLibrary, readPlanFolder } from './library/korean';
 
 const args = process.argv.slice(2);
 const fromIdx = args.indexOf('--from');
-const dir = resolve(fromIdx >= 0 ? args[fromIdx + 1] : '../data/plan');
+if (fromIdx >= 0 && !args[fromIdx + 1]) {
+  console.error(`Usage: ${command('importKorean')} --from <folder>`);
+  process.exit(1);
+}
+const dir = fromIdx >= 0 ? resolve(args[fromIdx + 1]) : PLAN_DIR;
 if (!existsSync(dir)) {
-  console.error(`No word list at ${dir}. Run this from platform/, or pass --from <folder>.`);
+  console.error(`No word list at ${dir}. Pass --from <folder>.`);
   process.exit(1);
 }
 

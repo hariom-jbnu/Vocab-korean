@@ -33,7 +33,8 @@ npm run e2e       # browser tests: production build, fresh seeded database, Chro
 npm run e2e:install  # once: download Chromium for Playwright
 npm run reset     # delete the local database and uploads (backups are kept)
 npm run import:korean   # (re)import the 2,000-word Korean list from ../data/plan; progress is kept
-npm run build && npm start   # one process on http://localhost:8787, like production
+npm run build && npm start   # one process on http://localhost:8787, like production (plain node, bundled server)
+npm run admin -- promote <username>   # make an account an admin (also: demote, list)
 npm run backup    # copy the database and uploads to .data/backups (safe while running)
 npm run backup -- --list
 npm run restore -- .data/backups/vocab-<time>.db   # stop the server first
@@ -42,6 +43,52 @@ npm run restore -- .data/backups/vocab-<time>.db   # stop the server first
 Health checks: `GET /api/health` (the process answers, with the version) and `GET /api/ready` (the database answers too; 503 if not).
 
 If `npm install` fails on `better-sqlite3`, install build tools once: `sudo apt install build-essential python3`, then run `npm install` again.
+
+## Run with Docker
+
+One image holds the API, the website and the Korean library. All data (database, uploads, backups) is in the `vocab-data` volume, so the container can be rebuilt or replaced at any time.
+
+```bash
+cd platform
+docker compose up -d --build     # http://localhost:8787
+docker compose logs -f           # JSON logs
+docker compose down              # stop; the volume is kept (down -v deletes it)
+```
+
+The first start creates the database and imports the Korean library. Then sign up on the site and make yourself the admin:
+
+```bash
+docker compose exec app node dist/server/admin.js promote <your username>
+```
+
+| First-start setting | Default | What it does |
+|---|---|---|
+| `IMPORT_KOREAN` | `true` | Add the Korean 2000 library on the first start |
+| `SEED_DEMO` | `false` | Add the sample accounts and decks instead (`demo`/`demo1234` is an admin: only for trying it out) |
+| `VOCAB_PORT` | `8787` | Port on this computer (compose only) |
+
+`PUBLIC_URL`, `BASE_DOMAIN`, `TRUST_PROXY`, `LOG_LEVEL` and `BACKUP_KEEP` pass through to the app (see Settings); set them in the shell or in `platform/.env`.
+
+**Backups and restores**
+
+```bash
+docker compose exec app node dist/server/backup.js           # safe while running
+docker compose exec app node dist/server/backup.js --list
+docker compose cp app:/data/backups ./vocab-backups          # keep a copy off the server
+
+docker compose stop app                                      # restore needs the server stopped
+docker compose run --rm app node dist/server/restore.js /data/backups/vocab-<time>.db
+docker compose start app
+```
+
+On a new machine, restore straight from the copied folder before the first start (uploads come back from its `media` folder too):
+
+```bash
+docker compose run --rm -v "$PWD/vocab-backups:/restore:ro" app node dist/server/restore.js /restore/vocab-<time>.db
+docker compose up -d
+```
+
+**How the image is built**: a build stage installs everything, bundles the server with esbuild into `dist/server/*.js` and builds the website; the runtime stage keeps only production packages, the bundles and the migrations (about 90 MB compressed). It runs as user 1000 with a read-only root file system, no Linux capabilities and `no-new-privileges`; tini is PID 1, and SIGTERM finishes open requests and folds the WAL back before exit. The port is bound to `127.0.0.1`; for a public site put Caddy or nginx in front for https. The image is built from the repository root (`docker build -f platform/Dockerfile .`) because the word list lives in `../data/plan`. `platform/docker/smoke.sh` tests an image the way CI does: first start, health check, sign-up, admin, backup, restart, clean stop and restore.
 
 ## Try the whole flow (about 5 minutes)
 
@@ -138,6 +185,7 @@ Every route is described in an OpenAPI 3.1 document at `/api/openapi.json` (impo
 - **Answers never get lost**: each answer is saved in the browser first and sent from an outbox with retries; an idempotency key makes a repeated send harmless.
 - **Graceful shutdown**: on Ctrl+C or SIGTERM the server finishes open requests, then closes the database.
 - **Backups**: SQLite's online backup API makes a consistent copy while the server runs; uploads are copied incrementally. `restore` checks the file's integrity first, refuses while the server runs, and keeps the previous database.
+- **Container**: non-root, read-only root file system, no capabilities, health check on `/api/ready`, data in one volume; CI lints the Dockerfile (hadolint), builds the image and runs `docker/smoke.sh` on it.
 
 ## Not done yet (next steps)
 

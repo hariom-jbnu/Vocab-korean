@@ -3,13 +3,11 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { MIGRATIONS_DIR } from '../../paths';
 import * as schema from './schema';
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>;
 export type Sqlite = Database.Database;
-
-const MIGRATIONS = fileURLToPath(new URL('../../../../drizzle', import.meta.url));
 
 /**
  * Settings for SQLite as a server database (see RESEARCH.md, "SQLite in production"):
@@ -26,7 +24,7 @@ export function openDatabase(file: string): { db: Db; sqlite: Sqlite; close: () 
   const sqlite = new Database(file);
   for (const p of PRAGMAS) sqlite.pragma(p);
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: MIGRATIONS });
+  migrate(db, { migrationsFolder: MIGRATIONS_DIR });
   return {
     db,
     sqlite,

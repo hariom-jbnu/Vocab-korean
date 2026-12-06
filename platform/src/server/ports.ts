@@ -7,7 +7,7 @@
  * S3/R2, real Google OAuth) and switch it in container.ts. Nothing in core/,
  * services/ or http/ needs to change.
  */
-import type { Branding, Card, Creator, Deck, ModerationStatus, Report, ReportTarget, SkillMode, User, Visibility } from '../core/types';
+import type { Branding, Card, Creator, Deck, ModerationStatus, Report, ReportTarget, SkillMode, User, UserRole, Visibility } from '../core/types';
 import type { SrsState } from '../core/srs';
 
 /* ---------------- Data stores ---------------- */
@@ -59,6 +59,8 @@ export interface UserStore {
   getByUsername(username: string): Promise<StoredUser | null>;
   getByGoogleSub(sub: string): Promise<StoredUser | null>;
   update(id: string, patch: Partial<Omit<StoredUser, 'id' | 'createdAt'>>): Promise<StoredUser | null>;
+  /** Accounts with this role, oldest first. */
+  listByRole(role: UserRole): Promise<StoredUser[]>;
   createSession(input: { tokenHash: string; userId: string; expiresAt: Date }): Promise<void>;
   getSession(tokenHash: string): Promise<{ userId: string; expiresAt: Date } | null>;
   deleteSession(tokenHash: string): Promise<void>;

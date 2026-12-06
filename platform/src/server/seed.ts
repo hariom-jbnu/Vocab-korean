@@ -6,8 +6,9 @@
  * Run `npm run reset` first to start from an empty database.
  */
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { command } from './cli';
 import { loadConfig } from './config';
+import { PLAN_DIR } from './paths';
 import { importKoreanLibrary, readPlanFolder } from './library/korean';
 import { createContainer } from './container';
 import { defaultScriptMeta } from '../core/script';
@@ -134,13 +135,13 @@ await deck(demo.id, 'HN26', { title: 'Hindi starter', description: 'Ten common H
 await deck(ravi.id, 'JP27', { title: 'Japanese: hiragana words', description: 'First words written in hiragana.', targetLang: 'ja', sourceLang: 'en', rules: { targetReps: 1, reading: { hints: 'show' } } }, JAPANESE);
 
 // The Korean app's 2,000-word list, as built-in decks on /@korean.
-const planDir = resolve('../data/plan');
+const planDir = PLAN_DIR;
 if (existsSync(planDir)) {
   const report = await importKoreanLibrary(c, readPlanFolder(planDir));
   const master = report.decks[0];
   console.log(`  ${master.code}  ${master.title} (${master.cards} cards) + ${report.decks.length - 1} topic decks on /@${report.creator.slug}`);
 } else {
-  console.log('  (Korean 2000 library skipped: ../data/plan not found; see npm run import:korean)');
+  console.log(`  (Korean 2000 library skipped: ${PLAN_DIR} not found; see ${command('importKorean')} --from <folder>)`);
 }
 
 console.log('\nAccounts: demo / demo1234 (admin), ravi / ravi1234');

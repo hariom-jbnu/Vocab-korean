@@ -69,6 +69,8 @@ describe('backups', () => {
     // The copy is a complete, healthy database with the data in it.
     const copy = new Database(third.file, { readonly: true });
     expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+    // A standalone file (no -wal/-shm), so it opens from read-only places too.
+    expect(copy.pragma('journal_mode', { simple: true })).toBe('delete');
     expect((copy.prepare('select username from users').get() as { username: string }).username).toBe('kim');
     copy.close();
     expect(readdirSync(join(dir, 'backups', 'media'))).toEqual(['a.png']);
@@ -92,6 +94,7 @@ describe('backups', () => {
     restored.close();
     expect(names).toEqual(['before']);
     expect(readdirSync(dir).some((n) => n.startsWith('vocab.db.before-restore-'))).toBe(true);
+    expect(readdirSync(dir).some((n) => n.includes('.restoring-'))).toBe(false);
     expect(existsSync(join(dir, 'vocab.db'))).toBe(true);
   });
 
@@ -103,5 +106,7 @@ describe('backups', () => {
     });
     expect(run.status).toBe(1);
     expect(run.stderr).toMatch(/Not a readable database|integrity/);
+    // Nothing half-restored is left behind, and the current database is untouched.
+    expect(readdirSync(dir).filter((n) => n.includes('.restoring-') || n.includes('before-restore'))).toEqual([]);
   });
 });

@@ -29,10 +29,28 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 6b | Per-learner FSRS optimizer (needs `@open-spaced-repetition/binding`, Node 24) | planned |
 | 7 | OpenAPI spec + API reference page | done |
 | 8 | Playwright end-to-end tests in CI | done |
-| 9 | Docker image + compose, backup/restore docs | in progress |
+| 9 | Docker image + compose, backup/restore docs | done |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 9: Docker image, compose file, admin command, backup and restore (done)
+
+**Changed**
+- **Bundled server**: `npm run build` now also bundles the server and its tools with esbuild into `dist/server/*.js` (`index`, `seed`, `importKorean`, `backup`, `restore`, `reset`, `admin`; npm packages stay external). `npm start` runs plain `node --enable-source-maps dist/server/index.js`, so production no longer compiles TypeScript in memory. The browser tests run against this bundle too.
+- **App paths**: `src/server/paths.ts` finds the platform folder from the file's own location (works from `src/` and `dist/server/`, from any working folder; `APP_ROOT` overrides). Migrations, the built website and the Korean word list come from there instead of the current folder.
+- **Admin command**: `npm run admin -- promote|demote|list` (`node dist/server/admin.js` in Docker). Only signed-up accounts can be admins, and the last admin cannot be demoted. A fresh install gets its first admin without the sample data.
+- **Docker**: multi-stage `platform/Dockerfile` (build from the repository root for `data/plan`), runtime stage with production packages only (~90 MB compressed), user 1000, `VOLUME /data`, health check on `/api/ready`. `docker/entrypoint.sh` imports the Korean library on the very first start (`IMPORT_KOREAN`), or the sample data with `SEED_DEMO=true`. `compose.yaml`: port bound to 127.0.0.1, read-only root, no capabilities, `no-new-privileges`, tini, 15 s stop grace. A whitelist `.dockerignore` keeps the Korean app, local data and `.env` files out of the build.
+- **Backups and restores**: backup files are now standalone (rollback journal, no `-wal`/`-shm`), and restore stages the copy next to the database, checks it, then swaps it in, so a backup restores from a read-only folder or mount. Media comes back from the `media` folder beside the backup file. Hints in the commands name the right command for where they run (`npm run …` or `node dist/server/…`). JSON logs when `pino-pretty` is not installed (production installs).
+- **CI**: new `platform-docker` job: hadolint, `docker build`, `docker/smoke.sh`, `docker compose config`.
+- **Docs**: README "Run with Docker" (first-start settings, admin, backups, restore, moving to a new machine); manual section "Run it on a server".
+
+**Tested**
+- `docker/smoke.sh` on the image: first start imports the library and turns healthy; site, OpenAPI and KR2K answer; sign-up, `admin promote`, backup with an uploaded file, restart without a second import, clean stop (exit 0, "stopped" logged), restore with the server stopped, and a move to a new volume from a read-only copy of the backups (account and upload come back, no first-start import over restored data).
+- The documented `docker compose` backup, copy-out, stop, restore and start lines run as written. hadolint clean.
+- 169 unit tests (new: admin command, app paths; backup and restore tests now also check standalone backup files and that a failed restore leaves nothing behind) and 13 browser tests pass, the browser tests now against the bundled server.
+
+**Next**: cycle 10, Korean extras (automatic romanization, letter-level typing feedback).
 
 ### Cycle 8: browser tests in CI, with accessibility checks (done)
 

@@ -27,7 +27,7 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'] }, grep: /@phone/ },
   ],
   webServer: {
-    command: 'npx vite build --logLevel warn && npx tsx e2e/server.ts',
+    command: 'npx vite build --logLevel warn && node scripts/build-server.mjs && npx tsx e2e/server.ts',
     url: `http://localhost:${port}/api/ready`,
     env: { E2E_PORT: String(port) },
     reuseExistingServer: !ci,

@@ -57,6 +57,14 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 - The repository already holds a curated 2,000-word Korean list with romanization, Hindi and English meanings and two example sentences per word (`data/plan/*.txt`). Shipping it as built-in decks makes the local platform useful on day one.
 - `es-hangul` (Toss) offers romanization and jamo disassembly, useful to fill a missing reading and to give letter-level feedback.
 
+## 8. Packaging and running (Docker)
+
+- **Bundle the server** instead of running `tsx` in production: one esbuild pass (already a dependency of Vite and tsx) turns the TypeScript server into plain ES modules in about 100 ms. Start-up is faster, memory lower, and the runtime image needs no compiler. npm packages stay external, so native modules (`better-sqlite3`) load normally.
+- **Base image**: `node:22-bookworm-slim` (glibc, so `better-sqlite3` uses its prebuilt binary; Alpine/musl would compile it). Distroless was considered: smaller, but no shell for the first-start script, `docker compose exec` debugging or `sh -c` in the smoke test. The image is overridable (`NODE_IMAGE`) to pin a digest.
+- **Hardening that costs nothing**: run as UID 1000, read-only root file system with `/tmp` as tmpfs, `cap_drop: ALL`, `no-new-privileges`, port on 127.0.0.1 by default, `init: true` (tini) for signal forwarding, health check through the app's own `/api/ready` with plain `node -e fetch` (no curl in the image).
+- **SQLite in a container**: the database must sit on a volume, not the container layer; WAL needs the `-wal`/`-shm` files beside it, so the whole `/data` folder is the volume. Backups are switched to rollback-journal mode so a single file is a complete copy that opens anywhere, including read-only mounts.
+- **First start vs. later starts**: decided by whether `vocab.db` exists, so a restart, an image upgrade or a restored backup never re-imports over real data.
+
 ## Decisions log
 
 | Date | Decision | Why |
@@ -74,3 +82,7 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-06 | Playwright + axe-core for browser tests; production build on a fresh seeded DB | Tests what users get (built assets, CSP, real SQLite); axe catches contrast and labelling problems unit tests cannot |
 | 2026-12-06 | Pin `@playwright/test` exactly and override axe's `playwright-core` to match | One Playwright version, so the browser build and the types agree |
 | 2026-12-06 | Anki audio and images not imported yet | Needs the media index (JSON or zstd+protobuf) and a media quota; text is the core value, TTS covers sound |
+| 2026-12-06 | Bundle the server with esbuild; `npm start` and Docker run `node dist/server/index.js` | No TypeScript compiler at run time; the browser tests exercise the same bundle that ships |
+| 2026-12-06 | Debian slim Node image, not Alpine or distroless | Prebuilt `better-sqlite3`; a shell for the first-start script and `exec` debugging |
+| 2026-12-06 | No default admin in production images; `admin promote` command instead | A known password on a public server is the classic mistake; sample data stays opt-in (`SEED_DEMO`) |
+| 2026-12-06 | Plain `docker build` in CI, no third-party build actions | Fewer moving parts; the build takes under 30 s without a cache |

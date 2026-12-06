@@ -1,0 +1,52 @@
+# Run the platform with Docker:
+#
+#   cd platform
+#   docker compose up -d --build        then open http://localhost:8787
+#   docker compose logs -f              JSON logs
+#   docker compose down                 stop (the data volume is kept)
+#
+# Everything the app stores (database, uploads, backups) is in the "vocab-data"
+# volume. See README.md, "Run with Docker", for admins, backups and restores.
+name: vocab
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: platform/Dockerfile
+    image: vocab-platform:local
+    restart: unless-stopped
+    # tini as PID 1: passes signals on and reaps child processes.
+    init: true
+    ports:
+      # Only this computer can reach it. Use "8787:8787" to let phones on your Wi-Fi in,
+      # or put a reverse proxy (Caddy, nginx) in front for a public server.
+      - "127.0.0.1:${VOCAB_PORT:-8787}:8787"
+    environment:
+      # Public address when deployed, e.g. https://vocab.example.com (turns on Secure cookies).
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Domain for creator subdomains (ravi.localhost); vocab.example.com when deployed.
+      BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
+      # true only behind your own reverse proxy, so client addresses come from X-Forwarded-For.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # First start only: sample accounts and decks for trying it out (demo/demo1234 is an admin).
+      SEED_DEMO: ${SEED_DEMO:-false}
+      # First start only: false starts without the Korean 2000 library.
+      IMPORT_KOREAN: ${IMPORT_KOREAN:-true}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - vocab-data:/data
+    # The app writes only to /data, so everything else can be read-only.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Time to finish requests in flight and fold the database's WAL back in.
+    stop_grace_period: 15s
+
+volumes:
+  vocab-data:

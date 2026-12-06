@@ -2,6 +2,7 @@
  * SQLite implementations of the store ports. Each function returns a plain
  * object that satisfies one interface from ports.ts.
  */
+import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Card, Creator, Deck, Report, SkillMode } from '../../../core/types';
@@ -258,6 +259,9 @@ export function sqliteUserStore(db: Db): UserStore {
     async update(id, patch) {
       db.update(t.users).set(patch).where(eq(t.users.id, id)).run();
       return this.getById(id);
+    },
+    async listByRole(role) {
+      return db.select().from(t.users).where(eq(t.users.role, role)).orderBy(asc(t.users.createdAt)).all().map(toUser);
     },
     async createSession({ tokenHash, userId, expiresAt }) {
       db.insert(t.sessions).values({ tokenHash, userId, expiresAt: expiresAt.getTime(), createdAt: now() }).run();
@@ -590,6 +594,11 @@ export function sqliteMaintenance(db: Db, sqlite: Sqlite): MaintenanceStore {
       await mkdir(dirname(destFile), { recursive: true });
       // SQLite's online backup API: a consistent snapshot even while writes go on.
       await sqlite.backup(destFile);
+      // A rollback-journal file stands alone (no -wal/-shm needed), so it can be
+      // opened from anywhere, even a read-only folder. The app turns WAL back on.
+      const copy = new Database(destFile);
+      copy.pragma('journal_mode = DELETE');
+      copy.close();
       return { bytes: statSync(destFile).size };
     },
   };

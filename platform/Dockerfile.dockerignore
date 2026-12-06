@@ -1,0 +1,16 @@
+# The image is built from the repository root (see Dockerfile). Send only what
+# the build needs; everything else (the Korean app, node_modules, local data,
+# .env files) stays out of the build context.
+*
+!platform/package.json
+!platform/package-lock.json
+!platform/tsconfig.json
+!platform/vite.config.ts
+!platform/index.html
+!platform/src
+!platform/scripts
+!platform/drizzle
+!platform/docker
+!data/plan
+**/*.test.ts
+**/.DS_Store

@@ -61,3 +61,18 @@ jobs:
             platform/playwright-report
             platform/test-results
           retention-days: 7
+
+  platform-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint the Dockerfile
+        run: docker run --rm -i hadolint/hadolint < platform/Dockerfile
+      - name: Build the image (from the repository root, as documented)
+        run: docker build -f platform/Dockerfile -t vocab-platform:local .
+      - name: Smoke test (first start, admin, backup, restart, restore)
+        run: platform/docker/smoke.sh vocab-platform:local
+      - name: Compose file is valid
+        working-directory: platform
+        run: docker compose config --quiet
