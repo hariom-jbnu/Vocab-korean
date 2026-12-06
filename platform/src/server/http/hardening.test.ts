@@ -137,3 +137,20 @@ describe('client address for rate limits', () => {
     expect(statuses).not.toContain(429);
   });
 });
+
+describe('compression and caching', () => {
+  it('gzips big JSON and answers 304 to a matching ETag', async () => {
+    const app = appWith();
+    const s = await c.auth.register({ username: 'kim', password: 'secret123' });
+    const creator = (await c.stores.creators.getByOwner(s.user.id))!;
+    const d = await c.stores.decks.create({ creatorId: creator.id, code: 'ABCD', title: 'Big', description: '', targetLang: 'ko', sourceLang: 'en', scriptMeta: { script: 'Hang', direction: 'ltr', readingLabel: 'Romanization' }, ruleOverrides: {}, branding: {}, visibility: 'public' });
+    await c.stores.decks.replaceCards(d.id, Array.from({ length: 200 }, (_, i) => ({ term: `단어${i}`, meaning: `word ${i}`, examples: [{ text: '예문입니다.', translation: 'An example.' }] })));
+
+    const res = await app.request('/api/decks/code/ABCD', { headers: { 'Accept-Encoding': 'gzip' } });
+    expect(res.headers.get('content-encoding')).toBe('gzip');
+    const tag = res.headers.get('etag');
+    expect(tag).toBeTruthy();
+    const again = await app.request('/api/decks/code/ABCD', { headers: { 'If-None-Match': tag! } });
+    expect(again.status).toBe(304);
+  });
+});

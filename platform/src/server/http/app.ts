@@ -5,6 +5,8 @@
 import { Hono, type Context } from 'hono';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
+import { etag } from 'hono/etag';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
@@ -119,6 +121,12 @@ export function createApp(c: Container, opts: AppOptions = {}) {
       },
     })
   );
+
+  // gzip text and JSON over 1 KB: the 2,000-word deck shrinks from about 1 MB to under 200 KB.
+  app.use('*', compress());
+  // Decks and creator pages change rarely: an ETag lets browsers revalidate without downloading again.
+  app.use('/api/decks/code/*', etag());
+  app.use('/api/creators/*', etag());
 
   const tooBig = (ctx: Context<Env>) => ctx.json({ error: 'That is too much data for one request.' }, 413);
   const jsonLimit = bodyLimit({ maxSize: JSON_BODY_LIMIT, onError: tooBig });

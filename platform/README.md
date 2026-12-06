@@ -21,6 +21,7 @@ Open **http://localhost:5173**.
 |---|---|
 | Accounts | `demo` / `demo1234` (admin), `ravi` / `ravi1234` |
 | Decks | `KR24` Korean (Hindi + English), `ES25` Spanish (strict writing), `HN26` Hindi (hints off), `JP27` Japanese (by ravi) |
+| Korean library | `KR2K` all 2,000 Korean words (Hindi + English, two example sentences each), plus 29 topic decks `KD23`…`KD2P` and `KC23`…`KC2B` on http://localhost:5173/@korean |
 | Creator pages | http://localhost:5173/@demo, http://ravi.localhost:5173 |
 
 Other commands:
@@ -29,6 +30,7 @@ Other commands:
 npm test          # all tests (Vitest)
 npm run check     # type check + tests
 npm run reset     # delete the local database and uploads (backups are kept)
+npm run import:korean   # (re)import the 2,000-word Korean list from ../data/plan; progress is kept
 npm run build && npm start   # one process on http://localhost:8787, like production
 npm run backup    # copy the database and uploads to .data/backups (safe while running)
 npm run backup -- --list

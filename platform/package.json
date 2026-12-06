@@ -21,7 +21,8 @@
     "db:generate": "drizzle-kit generate",
     "backup": "tsx src/server/backup.ts",
     "restore": "tsx src/server/restore.ts",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "import:korean": "tsx src/server/importKorean.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.19",
