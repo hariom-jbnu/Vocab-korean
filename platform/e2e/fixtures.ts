@@ -1,0 +1,69 @@
+/**
+ * Shared test setup: every page fails its test on a console error, an
+ * uncaught exception or a Content Security Policy violation.
+ */
+import { test as base, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+export const test = base.extend<{ consoleErrors: string[] }>({
+  consoleErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('console', (m) => {
+        if (m.type() === 'error' && !/Failed to load resource: net::ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push(m.text());
+      });
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await use(errors);
+      expect(errors, 'console errors').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+export { expect };
+
+let counter = 0;
+/** A new account for this test, signed in on this page's browser context. */
+export async function signUp(page: Page, prefix = 'e2e'): Promise<string> {
+  const username = `${prefix}_${Date.now().toString(36)}${counter++}`.slice(0, 24);
+  const res = await page.request.post('/api/auth/register', { data: { username, password: 'secret123', displayName: 'E2E Teacher' } });
+  expect(res.ok(), await res.text()).toBe(true);
+  return username;
+}
+
+/** WCAG 2.x A and AA problems that matter (serious or critical), with where they are. */
+export async function a11yProblems(page: Page): Promise<string[]> {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  return result.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map(
+      (v) =>
+        `${v.id}: ${v.help} (${v.nodes
+          .slice(0, 3)
+          .map((n) => `${n.target.join(' ')} ${n.html.slice(0, 120)} ${n.failureSummary?.split('\n').slice(1, 2).join('') ?? ''}`)
+          .join(' | ')})`,
+    );
+}
+
+/**
+ * Practice until the session summary, answering right: the word on screen is
+ * looked up in the deck, and the option with its meaning is picked.
+ */
+export async function practiceToEnd(page: Page, meanings: Map<string, string>, maxSteps = 150) {
+  for (let i = 0; i < maxSteps; i++) {
+    if (await page.getByText('Session done').isVisible()) return;
+    const meet = page.getByRole('button', { name: /Got it, test me soon/ });
+    const know = page.getByRole('button', { name: /I know it/ });
+    const next = page.getByRole('button', { name: /^Continue/ });
+    if (await meet.isVisible()) await meet.click();
+    else if (await next.isVisible()) await next.click();
+    else if (await know.isVisible()) {
+      const term = (await page.locator('.card [lang]').first().textContent())?.trim() ?? '';
+      await know.click();
+      const meaning = meanings.get(term);
+      const option = meaning ? page.locator('.card button', { hasText: meaning }).first() : undefined;
+      if (option && (await option.count())) await option.click();
+      else await page.getByRole('button', { name: /Not in the list/ }).click();
+    } else await page.waitForTimeout(100);
+  }
+  throw new Error('The session did not finish.');
+}

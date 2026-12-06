@@ -2,6 +2,8 @@
 
 @theme {
   --color-brand: #0f766e;
+  /* Text on the brand color; brandStyle() switches it to near-black for light brand colors. */
+  --color-on-brand: #ffffff;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans KR', 'Noto Sans Devanagari', 'Noto Sans JP', sans-serif;
 }
 
@@ -15,7 +17,7 @@ body {
   @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand text-white hover:brightness-110 active:brightness-95;
+  @apply btn bg-brand text-on-brand hover:brightness-110 active:brightness-95;
 }
 @utility btn-ghost {
   @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
@@ -30,7 +32,7 @@ body {
   @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm;
 }
 @utility kbd {
-  @apply ml-1 hidden rounded border border-current/30 px-1 text-[10px] leading-4 opacity-60 sm:inline-block;
+  @apply ml-1 hidden rounded border border-current/40 px-1 text-[10px] leading-4 font-medium sm:inline-block;
 }
 .prose-doc h2 {
   @apply mt-10 mb-3 text-2xl font-bold;

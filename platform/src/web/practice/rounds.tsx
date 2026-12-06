@@ -117,7 +117,9 @@ export function VocabRound(props: RoundProps) {
   });
 
   if (phase === 'feedback' && result)
-    return <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />;
+    return (
+      <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />
+    );
 
   return (
     <div className="space-y-5">
@@ -202,13 +204,20 @@ export function ListeningRound(props: RoundProps) {
     if (!result && (k === 'j' || k === 'r')) void sequence();
   });
 
-  if (result) return <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />;
+  if (result)
+    return (
+      <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />
+    );
 
   return (
     <div className="space-y-5">
       {canHear ? (
         <div className="flex flex-col items-center gap-3">
-          <button onClick={() => void sequence()} className={`grid h-24 w-24 place-items-center rounded-full bg-brand text-4xl text-white shadow-md transition hover:scale-105 ${playing ? 'animate-pulse' : ''}`} aria-label="Play again">
+          <button
+            onClick={() => void sequence()}
+            className={`grid h-24 w-24 place-items-center rounded-full bg-brand text-4xl text-on-brand shadow-md transition hover:scale-105 ${playing ? 'animate-pulse' : ''}`}
+            aria-label="Play again"
+          >
             🔊
           </button>
           <span className="text-sm text-slate-500">
@@ -553,7 +562,15 @@ function PromptTask({ card, data, onDone }: Pick<RoundProps, 'card' | 'data' | '
       <div className="text-slate-600">
         <b lang={deck.targetLang}>{card.term}</b> = {card.meaning}
       </div>
-      <textarea className="input" rows={3} lang={deck.targetLang} dir={deck.scriptMeta.direction} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write here (any keyboard), or on paper" />
+      <textarea
+        className="input"
+        rows={3}
+        lang={deck.targetLang}
+        dir={deck.scriptMeta.direction}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Write here (any keyboard), or on paper"
+      />
       {!revealed ? (
         <button className="btn-primary w-full" onClick={() => setRevealed(true)}>
           Compare with an example

@@ -279,7 +279,7 @@ function Forecast({ forecast, today }: { forecast: DashboardData['forecast']; to
     `${f.day === today ? 'Today' : formatDay(f.day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${f.count} ${f.count === 1 ? 'review' : 'reviews'}`;
   return (
     <div className="mt-4">
-      <div className="flex justify-end text-xs text-slate-400 tabular-nums" aria-hidden>
+      <div className="flex justify-end text-xs text-slate-500 tabular-nums" aria-hidden>
         {max}
       </div>
       <div className="relative flex h-40 items-end gap-[2px] border-b border-slate-300" onMouseLeave={() => setActive(null)}>

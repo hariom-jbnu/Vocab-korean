@@ -94,7 +94,7 @@ export function DeckPage() {
               <span className="font-semibold" lang={deck.targetLang} dir={deck.scriptMeta.direction}>
                 {c.term}
               </span>
-              {c.reading && <span className="text-sm text-slate-400">{c.reading}</span>}
+              {c.reading && <span className="text-sm text-slate-500">{c.reading}</span>}
               <span className="flex-1 text-slate-600">{c.meaning}</span>
               <ReportButton targetType="card" targetId={c.id} label="" />
             </li>

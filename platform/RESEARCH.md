@@ -71,4 +71,6 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-06 | Desired retention as a deck rule (80–97 %) | The teacher knows the goal (exam cram vs long-term); FSRS supports it directly |
 | 2026-12-06 | OpenAPI from a route list + `z.toJSONSchema`, not `@hono/zod-openapi` | No rewrite of 38 routes into `createRoute`; bodies still come from the validating schemas; a test diffs the list against `app.routes` so it cannot drift |
 | 2026-12-06 | Own API reference page instead of Swagger UI / Scalar | Those load from a CDN (blocked by our CSP, and not local-first) or add megabytes; the page is ~5 KB and matches the site |
+| 2026-12-06 | Playwright + axe-core for browser tests; production build on a fresh seeded DB | Tests what users get (built assets, CSP, real SQLite); axe catches contrast and labelling problems unit tests cannot |
+| 2026-12-06 | Pin `@playwright/test` exactly and override axe's `playwright-core` to match | One Playwright version, so the browser build and the types agree |
 | 2026-12-06 | Anki audio and images not imported yet | Needs the media index (JSON or zstd+protobuf) and a media quota; text is the core value, TTS covers sound |

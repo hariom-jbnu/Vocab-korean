@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatCardText, parseCardText } from './cardText';
+import { contrast, textOn } from './branding';
 import { buildQuestion, meaningRelation, pickDistractors } from './quiz';
 import { defaultScriptMeta, getScriptAdapter } from './script';
 import { answer, currentStep, markMet, pickSessionCards, startSession, summarize } from './session';
@@ -8,7 +9,16 @@ import { resolveRules } from './rules';
 import { newState, review, Rating } from './srs';
 import type { Card } from './types';
 
-const card = (id: string, term: string, meaning: string, extra: Partial<Card> = {}): Card => ({ id, deckId: 'd', position: Number(id.replace(/\D/g, '')) || 0, term, meaning, examples: [], moderationStatus: 'active', ...extra });
+const card = (id: string, term: string, meaning: string, extra: Partial<Card> = {}): Card => ({
+  id,
+  deckId: 'd',
+  position: Number(id.replace(/\D/g, '')) || 0,
+  term,
+  meaning,
+  examples: [],
+  moderationStatus: 'active',
+  ...extra,
+});
 
 describe('script adapters', () => {
   it('Hangul: exact, one-letter slip, wrong', () => {
@@ -98,7 +108,16 @@ describe('practice session', () => {
   });
 
   it('always ends, even if every answer is wrong', () => {
-    let s = startSession(['c1', 'c2', 'c3'], new Map([['c1', newState(new Date())], ['c2', newState(new Date())], ['c3', newState(new Date())]]), rules, 'writing');
+    let s = startSession(
+      ['c1', 'c2', 'c3'],
+      new Map([
+        ['c1', newState(new Date())],
+        ['c2', newState(new Date())],
+        ['c3', newState(new Date())],
+      ]),
+      rules,
+      'writing',
+    );
     for (let i = 0; i < 100 && currentStep(s).kind !== 'done'; i++) s = answer(s, 'wrong', rules).state;
     expect(currentStep(s).kind).toBe('done');
   });
@@ -142,5 +161,16 @@ describe('card text and scheduling', () => {
     const good = review(undefined, Rating.Good, now);
     const again = review(undefined, Rating.Again, now);
     expect(Date.parse(good.due)).toBeGreaterThan(Date.parse(again.due));
+  });
+});
+
+describe('brand text color', () => {
+  it('keeps white on dark brand colors and switches to near-black on light ones', () => {
+    expect(textOn('#0f766e')).toBe('#ffffff');
+    expect(textOn('#7c3aed')).toBe('#ffffff');
+    expect(textOn('#facc15')).toBe('#0f172a');
+    expect(textOn('#ffffff')).toBe('#0f172a');
+    expect(textOn('not a color')).toBe('#ffffff');
+    expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 0);
   });
 });

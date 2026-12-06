@@ -162,7 +162,16 @@ export function NewDeckPage() {
           </div>
           {!imported && (
             <div className="flex flex-wrap gap-2">
-              <input ref={fileInput} type="file" accept={ACCEPT} className="sr-only" id="import-file" onChange={(e) => chooseFile(e.target.files?.[0])} />
+              <input
+                ref={fileInput}
+                type="file"
+                accept={ACCEPT}
+                className="sr-only"
+                id="import-file"
+                aria-label="Import a word list file"
+                tabIndex={-1}
+                onChange={(e) => chooseFile(e.target.files?.[0])}
+              />
               <button type="button" className="btn-ghost text-sm" onClick={() => fileInput.current?.click()} disabled={reading}>
                 {reading ? 'Reading file…' : 'Import a file'}
               </button>

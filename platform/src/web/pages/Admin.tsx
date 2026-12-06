@@ -59,7 +59,7 @@ export function AdminPage() {
               {list.map((r) => (
                 <li key={r.id}>
                   <b>{r.reason}</b>
-                  {r.note ? `: ${r.note}` : ''} <span className="text-slate-400">· {new Date(r.createdAt).toLocaleString()}</span>
+                  {r.note ? `: ${r.note}` : ''} <span className="text-slate-500">· {new Date(r.createdAt).toLocaleString()}</span>
                 </li>
               ))}
             </ul>

@@ -28,11 +28,25 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 6 | FSRS: per-deck desired retention, leech warning, paused words | done |
 | 6b | Per-learner FSRS optimizer (needs `@open-spaced-repetition/binding`, Node 24) | planned |
 | 7 | OpenAPI spec + API reference page | done |
-| 8 | Playwright end-to-end tests in CI | in progress |
-| 9 | Docker image + compose, backup/restore docs | planned |
+| 8 | Playwright end-to-end tests in CI | done |
+| 9 | Docker image + compose, backup/restore docs | in progress |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 8: browser tests in CI, with accessibility checks (done)
+
+**Changed**
+- Playwright (`@playwright/test` 1.63, pinned) with `e2e/`: the web server is the production build on a fresh, seeded database in a temporary folder (`e2e/server.ts`), started by Playwright and checked through `/api/ready`. Desktop Chrome for everything, Pixel 7 for tests tagged `@phone`.
+- Every test fails on a console error, an uncaught exception or a CSP violation (auto fixture). Key pages also run axe-core (WCAG 2.1 A/AA; serious and critical problems fail).
+- Specs: home (CSP and nosniff headers, code entry, library), deck by code and unknown code, manual and API reference (no horizontal overflow), health/ready; a guest practises a whole KR24 session answering right (the helper looks up each word's meaning), the outbox empties and My learning shows the deck; offline answers wait on the device and are sent on reconnect; a teacher signs up, pastes words, gets a code that a guest opens; CSV import with column mapping and the CSV download; a memory rule saved from the Rules tab.
+- CI: new `platform-e2e` job installs Chromium and runs `npm run e2e`; the HTML report and traces are uploaded when it fails.
+- **Accessibility fixes the tests found**: grey hint text (`slate-400`, 2.6:1) raised to `slate-500`; key hints (`kbd`) no longer faded to 60 %; brand bar note and badge no longer translucent white; the hidden file input has a label. Text on the teacher's brand color now switches to near-black when white would be unreadable (`textOn()` picks by WCAG contrast; `--color-on-brand`), for the top bar, primary buttons, choice chips and the listening button.
+
+**Tested**
+- 13 browser tests pass, and 27 of 27 with `--repeat-each=3` (no flakes). 166 unit tests pass (brand text color test added).
+
+**Next**: cycle 9, Docker image, compose file and backup/restore docs.
 
 ### Cycle 7: OpenAPI 3.1 document and API reference (done)
 

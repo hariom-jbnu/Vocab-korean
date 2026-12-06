@@ -29,6 +29,8 @@ Other commands:
 ```bash
 npm test          # all tests (Vitest)
 npm run check     # type check + tests
+npm run e2e       # browser tests: production build, fresh seeded database, Chromium (+ accessibility checks)
+npm run e2e:install  # once: download Chromium for Playwright
 npm run reset     # delete the local database and uploads (backups are kept)
 npm run import:korean   # (re)import the 2,000-word Korean list from ../data/plan; progress is kept
 npm run build && npm start   # one process on http://localhost:8787, like production
