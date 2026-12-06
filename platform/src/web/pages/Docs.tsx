@@ -141,8 +141,9 @@ export function DocsPage() {
             UTF-8, UTF-16 or the older Korean code page.
           </li>
           <li>
-            <b>Anki decks</b> (<code>.apkg</code>), from any Anki version. Your browser unpacks the file and sends only the words to the server, so a deck with a lot of audio imports quickly. Audio
-            and pictures are left out for now; learners hear the device voice instead.
+            <b>Anki decks</b> (<code>.apkg</code>), from any Anki version. Your browser unpacks the file and sends only the words to the server first, so even a large deck previews quickly. When notes
+            play a sound (<code>[sound:…]</code>), <b>Import the audio</b> is ticked: after you create the deck, only the recordings its words use are uploaded (MP3, M4A, OGG, WAV or WebM, up to 5 MB
+            each), and learners hear them instead of the device voice. Recordings count towards your account's upload space (500 MB unless the server says otherwise). Pictures are not imported.
           </li>
           <li>
             <b>Anki text exports</b> (“Notes in Plain Text”). Their <code>#separator</code>, <code>#columns</code> and <code>#tags column</code> lines are followed.

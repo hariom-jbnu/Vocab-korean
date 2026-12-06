@@ -31,6 +31,7 @@ const envSchema = z.object({
   SECURE_COOKIES: flag.optional(),
   BACKUP_DIR: z.string().min(1).optional(),
   BACKUP_KEEP: z.coerce.number().int().min(1).max(1000).default(14),
+  MEDIA_QUOTA_MB: z.coerce.number().int().min(1).max(1_000_000).default(500),
   HOUSEKEEPING_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(60),
 });
 
@@ -44,6 +45,8 @@ export interface Config {
   mediaDir: string;
   backupDir: string;
   backupKeep: number;
+  /** Most bytes of uploads one account may store. */
+  mediaQuotaBytes: number;
   apiPort: number;
   host: string;
   baseDomain: string;
@@ -84,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mediaDir: resolve(dataDir, 'media'),
     backupDir: resolve(e.BACKUP_DIR ?? resolve(dataDir, 'backups')),
     backupKeep: e.BACKUP_KEEP,
+    mediaQuotaBytes: e.MEDIA_QUOTA_MB * 1024 * 1024,
     apiPort: e.API_PORT ?? e.PORT ?? 8787,
     host: e.HOST,
     baseDomain: e.BASE_DOMAIN,

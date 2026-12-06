@@ -13,12 +13,12 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, url: string, body?: unknown, contentType = 'application/octet-stream'): Promise<T> {
   const init: RequestInit = { method, credentials: 'same-origin', headers: {} };
   if (body instanceof FormData) init.body = body;
   else if (body instanceof Uint8Array) {
     init.body = body as Uint8Array<ArrayBuffer>;
-    (init.headers as Record<string, string>)['Content-Type'] = 'application/octet-stream';
+    (init.headers as Record<string, string>)['Content-Type'] = contentType;
   } else if (body !== undefined) {
     init.body = JSON.stringify(body);
     (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
@@ -74,6 +74,8 @@ export const api = {
   deleteDeck: (id: string) => call<{ ok: true }>('DELETE', `/api/studio/decks/${id}`),
   /** Preview an Anki collection (or whole package); nothing is saved. */
   importAnki: (bytes: Uint8Array, hadMedia: boolean) => call<AnkiImport>('POST', `/api/studio/import/anki${hadMedia ? '?media=1' : ''}`, bytes),
+  importAudio: (zip: Uint8Array) =>
+    call<{ stored: Record<string, string>; skipped: { name: string; reason: string }[]; usage: { bytes: number; quotaBytes: number } }>('POST', '/api/studio/import/audio', zip, 'application/zip'),
   exportUrl: (id: string, format: ExportFormat) => `/api/studio/decks/${id}/export?format=${format}`,
   saveCards: (id: string, text: string) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards`, { text }),
   setCardAudio: (id: string, cardId: string, mediaId: string | null) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards/${cardId}/audio`, { mediaId }),

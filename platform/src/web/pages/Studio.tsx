@@ -5,6 +5,7 @@ import { api, langName, type StudioDeck } from '../api';
 import { useSession } from '../session';
 import { BrandBar, brandStyle, ErrorNote, Spinner, StatusBadge } from '../components/ui';
 import { BrandingForm } from './EditDeck';
+import { AudioImportNote } from '../components/AudioImportNote';
 
 export function StudioPage() {
   const { user, loading } = useSession();
@@ -48,6 +49,7 @@ export function StudioPage() {
       {imported > 1 && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
           Created {imported} decks from your file. Each has its own code to share.
+          <AudioImportNote params={params} />
         </p>
       )}
 

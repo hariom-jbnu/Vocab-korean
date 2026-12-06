@@ -5,8 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
-import type { GoogleProvider, MediaStore } from '../ports';
+import { count, eq, inArray, sum } from 'drizzle-orm';
+import { MediaRejectedError, type GoogleProvider, type MediaStore } from '../ports';
 import type { Db } from './sqlite/db';
 import * as t from './sqlite/schema';
 
@@ -22,7 +22,7 @@ export const MEDIA_TYPES: Record<string, { ext: string; maxBytes: number }> = {
   'audio/wav': { ext: 'wav', maxBytes: 5_000_000 },
 };
 
-export class MediaRejectedError extends Error {}
+export { MediaRejectedError };
 
 /**
  * Files live in <dir>/<id>.<ext>; the media table keeps who uploaded what.
@@ -48,6 +48,28 @@ export function localMediaStore(db: Db, dir: string): MediaStore {
       } catch {
         return null;
       }
+    },
+    async info(ids) {
+      const out = new Map<string, { ownerId: string; mime: string; size: number }>();
+      const unique = [...new Set(ids)];
+      // SQLite allows ~32k parameters; a deck has at most a few thousand files.
+      for (let i = 0; i < unique.length; i += 500) {
+        for (const r of db
+          .select()
+          .from(t.media)
+          .where(inArray(t.media.id, unique.slice(i, i + 500)))
+          .all())
+          out.set(r.id, { ownerId: r.ownerId, mime: r.mime, size: r.size });
+      }
+      return out;
+    },
+    async usage(ownerId) {
+      const r = db
+        .select({ bytes: sum(t.media.size), files: count() })
+        .from(t.media)
+        .where(eq(t.media.ownerId, ownerId))
+        .get();
+      return { bytes: Number(r?.bytes ?? 0), files: r?.files ?? 0 };
     },
     async remove(id) {
       const row = db.select().from(t.media).where(eq(t.media.id, id)).get();

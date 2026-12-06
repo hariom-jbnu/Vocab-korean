@@ -167,6 +167,7 @@ All optional. Copy `.env.example` to `.env` to change them. They are checked whe
 | `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For` (only behind your own proxy) |
 | `BACKUP_DIR`, `BACKUP_KEEP` | `.data/backups`, `14` | Where `npm run backup` writes, and how many copies it keeps |
 | `HOUSEKEEPING_MINUTES` | `60` | How often expired sessions and old rate-limit rows are pruned |
+| `MEDIA_QUOTA_MB` | `500` | Upload space per account (audio imported from Anki counts towards it) |
 | `GOOGLE_PROVIDER` | `mock` | Pretend-Google page locally |
 
 ## API

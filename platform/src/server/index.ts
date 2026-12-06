@@ -33,6 +33,7 @@ function start() {
     baseDomain: config.baseDomain,
     backupDir: config.backupDir,
     backupKeep: config.backupKeep,
+    mediaQuotaBytes: config.mediaQuotaBytes,
     log,
   });
   if (config.googleProvider === 'google') log.warn('GOOGLE_PROVIDER=google: the real Google adapter is not built yet, so the local pretend-Google page is used.');

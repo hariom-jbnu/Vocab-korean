@@ -10,12 +10,12 @@ import { MAX_CARDS, parseCardText, type CardDraft } from '../../core/cardText';
 import { mergeBranding } from '../../core/branding';
 import { cardsToAnkiText, cardsToCsv, exportFileName, type ExportFormat } from '../../core/importers/export';
 import type { Branding, Card, Creator, Deck, PracticeDeck, User } from '../../core/types';
-import { DuplicateCodeError, type CreatorStore, type DeckPatch, type DeckStore, type NewCard, type RateLimiter } from '../ports';
+import { DuplicateCodeError, type CreatorStore, type DeckPatch, type DeckStore, type MediaStore, type NewCard, type RateLimiter } from '../ports';
 
 export class DeckError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 403 | 404 | 429 = 400,
+    readonly status: 400 | 403 | 404 | 413 | 429 = 400,
     readonly retryAfterMs?: number,
   ) {
     super(message);
@@ -126,8 +126,29 @@ export function mergeDrafts(drafts: readonly CardDraft[], existing: readonly Car
   });
 }
 
-export function createDeckService(deps: { decks: DeckStore; creators: CreatorStore; limiter: RateLimiter }) {
-  const { decks, creators, limiter } = deps;
+export function createDeckService(deps: { decks: DeckStore; creators: CreatorStore; limiter: RateLimiter; media: MediaStore }) {
+  const { decks, creators, limiter, media } = deps;
+
+  /**
+   * A card may only point at audio or a picture its deck's owner uploaded
+   * (or that the card already had), and of the right kind.
+   */
+  async function checkMedia(user: User, cards: readonly NewCard[], already: ReadonlySet<string> = new Set()) {
+    const wanted = cards.flatMap((c) => [c.audioMediaId, c.imageMediaId]).filter((id): id is string => !!id && !already.has(id));
+    if (!wanted.length) return;
+    const found = await media.info(wanted);
+    for (const c of cards) {
+      for (const [id, kind] of [
+        [c.audioMediaId, 'audio'],
+        [c.imageMediaId, 'image'],
+      ] as const) {
+        if (!id || already.has(id)) continue;
+        const f = found.get(id);
+        if (!f || f.ownerId !== user.id) throw new DeckError(`The ${kind} for “${c.term}” was not found. Upload it again.`);
+        if (!f.mime.startsWith(`${kind}/`)) throw new DeckError(`The file for “${c.term}” is not ${kind === 'audio' ? 'audio' : 'a picture'}.`);
+      }
+    }
+  }
 
   async function creatorFor(user: User): Promise<Creator> {
     if (user.kind !== 'member') throw new DeckError('Sign in to create decks.', 403);
@@ -163,6 +184,7 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
         if (parsed.errors.length) throw new DeckError(`Line ${parsed.errors[0].line}: ${parsed.errors[0].message}`);
         cards = parsed.cards;
       }
+      await checkMedia(user, cards);
 
       const base = {
         creatorId: creator.id,
@@ -219,7 +241,9 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
     async setCardAudio(user: User, deckId: string, cardId: string, mediaId: string | undefined): Promise<Card[]> {
       await ownedDeck(user, deckId);
       const cards = await decks.listCards(deckId, { includeHidden: true });
-      if (!cards.some((c) => c.id === cardId)) throw new DeckError('Card not found.', 404);
+      const card = cards.find((c) => c.id === cardId);
+      if (!card) throw new DeckError('Card not found.', 404);
+      if (mediaId) await checkMedia(user, [{ ...card, audioMediaId: mediaId }], new Set([card.audioMediaId ?? '']));
       return decks.replaceCards(
         deckId,
         cards.map((c) => (c.id === cardId ? { ...c, audioMediaId: mediaId } : c)),

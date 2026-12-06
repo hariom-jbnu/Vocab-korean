@@ -39,10 +39,39 @@ describe('housekeeping', () => {
     await longAgo.hit('login:x', 10, 1000);
     await c.limiter.hit('login:y', 10, 1000);
 
-    expect(await c.housekeeping.run()).toEqual({ sessions: 1, rateEvents: 1 });
+    expect(await c.housekeeping.run()).toEqual({ sessions: 1, rateEvents: 1, media: 0 });
     expect(await c.stores.users.getSession('live')).not.toBeNull();
     expect(await c.stores.users.getSession('old')).toBeNull();
-    expect(await c.housekeeping.run()).toEqual({ sessions: 0, rateEvents: 0 });
+    expect(await c.housekeeping.run()).toEqual({ sessions: 0, rateEvents: 0, media: 0 });
+  });
+
+  it('removes uploads nothing uses after a day, and keeps every used one', async () => {
+    const s = await c.auth.register({ username: 'mina', password: 'secret123' });
+    const creator = (await c.stores.creators.getByOwner(s.user.id))!;
+    const mp3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const put = () => c.media.put({ bytes: mp3, mime: 'audio/mpeg', ownerId: s.user.id });
+    const [onCard, onDeckLogo, onPageLogo, unused, fresh] = await Promise.all([put(), c.media.put({ bytes: mp3, mime: 'image/png', ownerId: s.user.id }), c.media.put({ bytes: mp3, mime: 'image/png', ownerId: s.user.id }), put(), put()]);
+    const deck = await c.stores.decks.create({
+      creatorId: creator.id,
+      code: 'ZZ23',
+      title: 'Deck',
+      description: '',
+      targetLang: 'ko',
+      sourceLang: 'en',
+      scriptMeta: { script: 'Hang', direction: 'ltr', readingLabel: 'Romanization' },
+      ruleOverrides: {},
+      branding: { logoMediaId: onDeckLogo.id },
+      visibility: 'public',
+    });
+    await c.stores.decks.replaceCards(deck.id, [{ term: '물', meaning: 'water', examples: [], audioMediaId: onCard.id }]);
+    await c.stores.creators.update(creator.id, { branding: { logoMediaId: onPageLogo.id } });
+    // Everything but `fresh` was uploaded two days ago.
+    c.db.$client.prepare("update media set created_at = ? where id != ?").run(new Date(Date.now() - 2 * 86_400_000).toISOString(), fresh.id);
+
+    expect((await c.housekeeping.run()).media).toBe(1);
+    expect(await c.media.get(unused.id)).toBeNull();
+    for (const kept of [onCard, onDeckLogo, onPageLogo, fresh]) expect(await c.media.get(kept.id)).not.toBeNull();
+    expect(existsSync(join(dir, 'media', unused.id))).toBe(false);
   });
 });
 

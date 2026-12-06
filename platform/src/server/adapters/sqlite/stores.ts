@@ -601,5 +601,17 @@ export function sqliteMaintenance(db: Db, sqlite: Sqlite): MaintenanceStore {
       copy.close();
       return { bytes: statSync(destFile).size };
     },
+    async orphanMedia(before) {
+      const rows = sqlite
+        .prepare(
+          `select m.id from media m
+           where m.created_at < ?
+             and not exists (select 1 from cards c where c.audio_media_id = m.id or c.image_media_id = m.id)
+             and not exists (select 1 from decks d where instr(d.branding, m.id) > 0)
+             and not exists (select 1 from creators cr where instr(cr.branding, m.id) > 0)`,
+        )
+        .all(before.toISOString()) as { id: string }[];
+      return rows.map((r) => r.id);
+    },
   };
 }

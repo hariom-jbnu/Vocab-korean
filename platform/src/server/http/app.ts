@@ -22,7 +22,7 @@ import { DeckError, parseOrThrow } from '../services/decks';
 import { cardAudioSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
 import { buildOpenApi } from './openapi';
 import { ModerationError } from '../services/moderation';
-import { MediaRejectedError } from '../adapters/local';
+import { MediaRejectedError } from '../ports';
 import { APP_VERSION } from '../version';
 
 export const SESSION_COOKIE = 'vp_session';
@@ -46,6 +46,9 @@ export const UPLOAD_BODY_LIMIT = 6 * 1024 * 1024;
 /** Anki collections (text only; the website leaves audio out before sending). */
 export const IMPORT_BODY_LIMIT = 64 * 1024 * 1024;
 const IMPORT_PATH = '/api/studio/import/anki';
+/** Imported audio arrives in batches; the website keeps each under 24 MB. */
+export const AUDIO_BATCH_BODY_LIMIT = 32 * 1024 * 1024;
+const AUDIO_PATH = '/api/studio/import/audio';
 
 /** Content Security Policy: only our own scripts; media and images may also be blob:/data: URLs. */
 export const CSP = {
@@ -136,9 +139,11 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   const jsonLimit = bodyLimit({ maxSize: JSON_BODY_LIMIT, onError: tooBig });
   const uploadLimit = bodyLimit({ maxSize: UPLOAD_BODY_LIMIT, onError: tooBig });
   const importLimit = bodyLimit({ maxSize: IMPORT_BODY_LIMIT, onError: (ctx) => ctx.json({ error: 'This Anki deck is too large to import (over 64 MB of text).' }, 413) });
+  const audioLimit = bodyLimit({ maxSize: AUDIO_BATCH_BODY_LIMIT, onError: (ctx) => ctx.json({ error: 'Too much audio in one request. Send fewer files at a time.' }, 413) });
   app.use('/api/*', (ctx, next) => {
     if (ctx.req.path === '/api/media') return uploadLimit(ctx, next);
     if (ctx.req.path === IMPORT_PATH) return importLimit(ctx, next);
+    if (ctx.req.path === AUDIO_PATH) return audioLimit(ctx, next);
     return jsonLimit(ctx, next);
   });
 
@@ -393,6 +398,14 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     return ctx.json(await c.imports.readAnki(user, bytes, { hadMedia: ctx.req.query('media') === '1' }));
   });
 
+  /** A zip of audio files named as the deck refers to them; answers with media ids. */
+  app.post(AUDIO_PATH, async (ctx) => {
+    const user = member(ctx);
+    const bytes = new Uint8Array(await ctx.req.arrayBuffer());
+    if (!bytes.length) return ctx.json({ error: 'No audio was sent.' }, 400);
+    return ctx.json(await c.imports.storeAudio(user, bytes));
+  });
+
   app.patch('/api/studio/creator', async (ctx) => ctx.json({ creator: await c.decks.updateCreator(member(ctx), await ctx.req.json().catch(() => ({}))) }));
 
   /* ---------------- Media ---------------- */
@@ -404,6 +417,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const form = await ctx.req.parseBody();
     const file = form.file;
     if (!(file instanceof File)) return ctx.json({ error: 'Choose a file.' }, 400);
+    await c.imports.assertQuota(user, file.size);
     const stored = await c.media.put({ bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, ownerId: user.id });
     return ctx.json(stored, 201);
   });

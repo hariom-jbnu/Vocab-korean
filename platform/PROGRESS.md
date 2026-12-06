@@ -24,7 +24,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 3 | Learner dashboard: due now across decks, streak, daily goal, heatmap, forecast, memory stages, leeches | done |
 | 4 | Offline answer outbox with idempotency keys and retry | done |
 | 5 | Import CSV/TSV and Anki `.apkg`; export CSV | done |
-| 5b | Import Anki audio (media index, quota) | planned |
+| 5b | Import Anki audio (media index, quota); read real Anki 2.1.50+ exports | done |
 | 6 | FSRS: per-deck desired retention, leech warning, paused words | done |
 | 6b | Per-learner FSRS optimizer (needs `@open-spaced-repetition/binding`, Node 24) | planned |
 | 7 | OpenAPI spec + API reference page | done |
@@ -34,6 +34,27 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 11 | Dependency security: patched static-file advisory, audit in CI, Dependabot | done |
 
 ## Log
+
+### Cycle 12: Anki audio import, and real Anki exports (done)
+
+**Research** (details in RESEARCH.md §6)
+- Read Anki's package code: a protobuf `meta` gives the format version; the `media` list is JSON in old packages and zstd-compressed protobuf in new ones, where each media file is zstd-compressed as well.
+- Built two packages with **Anki 26.09's own Python library** (one current format, one "support older Anki versions") to test against real output instead of only hand-made files.
+
+**Found**
+- **Every Anki package in the current format failed to import** ("This Anki deck is damaged") since cycle 5. Hand-made test files passed, but real ones (1) keep SQLite's WAL flag in the header, which an in-memory copy cannot open, and (2) declare name columns with Anki's private `unicase` collation, so SQLite cannot scan the `fields` table. Old-format packages were fine.
+
+**Changed**
+- **Reader fix**: the collection copy is marked as a rollback-journal file, and `COLLATE unicase` is rewritten to `NOCASE` in that private copy's schema before it is reopened read-only. Both real packages are now fixtures (`src/server/importers/fixtures/`, rebuilt with `scripts/make-anki-fixtures.py`).
+- **Audio comes along**: notes with `[sound:…]` keep their recording. The preview still sends only the collection and the media list; after the teacher confirms, the browser uploads just the files the new cards use (zip batches of up to 20 MB / 400 files) to `POST /api/studio/import/audio`. The server unpacks zstd, checks each file's first bytes (MP3, M4A, OGG, WAV, WebM; 5 MB each), stores it, and answers with media ids that go on the cards. A card can only use its owner's uploads.
+- **Upload space**: `MEDIA_QUOTA_MB` (default 500) per account; over it, the import answers 413 and says how much is already used. Housekeeping removes uploads no card uses after 24 hours (abandoned imports).
+- Import screen: "Import the audio of N words" (on by default) with the number of files; the deck page then says how many recordings came along and how many were skipped. Manual and README updated.
+
+**Tested**
+- 193 unit tests: both real Anki packages (words, deck name, audio list, unused file left out), the website's two-step import with the real package over HTTP (stored WAV byte-identical to Anki's file), protobuf reader, unsafe media names, quota, owner checks, orphan cleanup.
+- Browser test now imports the real Anki package: 3 words, 2 recordings uploaded in one batch, served as `audio/wav`; the word without audio has none.
+
+**Next**: 6b (FSRS optimizer) once Node 24 is in place, or playing imported audio offline.
 
 ### Cycle 11: dependency security (done)
 
@@ -68,7 +89,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 - Unit: alignment, Hangul block notes (first consonant, vowel, final added/removed/changed, look-alike vowels), missing/extra/space handling, keyboard reading before and after the reader loads, Latin accents and missing spaces, nearest accepted answer, romanization and the card-text filler (tabs, notes, existing readings kept).
 - 181 unit tests pass. Browser (2 new tests, 15 total): an extra syllable is marked and explained (axe clean); the right word typed on an English layout is accepted and explained; Latin junk gets the keyboard hint; a teacher fills romanization in one click and it is saved; the CSV import test now checks that romanization is added and exported.
 
-**Next**: 5b (Anki audio import) or 6b (FSRS optimizer), whichever is ready first.
+**Next**: 5b (Anki audio import) or 6b (FSRS optimizer), whichever is ready first. (5b done in cycle 12.)
 
 ### Cycle 9: Docker image, compose file, admin command, backup and restore (done)
 

@@ -7,7 +7,7 @@
  * The parsers load on demand, so the rest of the site stays small.
  */
 import { api } from '../api';
-import type { ImportTable } from '../../core/importers/table';
+import type { AnkiImport, ImportTable } from '../../core/importers/table';
 
 export interface ImportSource {
   fileName: string;
@@ -16,6 +16,8 @@ export interface ImportSource {
   tables: (ImportTable & { noteType?: string; count?: number })[];
   /** Deck title suggestion. */
   title?: string;
+  /** Anki: the package (kept to take audio out of it later) and where its audio files are. */
+  anki?: { file: File; media?: NonNullable<AnkiImport['media']> };
 }
 
 /** Text files over this size are almost certainly not word lists. */
@@ -47,23 +49,26 @@ export function decodeText(bytes: Uint8Array): string {
 async function readAnki(file: File): Promise<ImportSource> {
   if (file.size > MAX_ANKI_BYTES) throw new Error('This Anki file is over 1 GB. Export the deck without media (untick "Include media" in Anki) and try again.');
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const { unzipSync } = await import('fflate');
-  let collection: Uint8Array | undefined;
+  const { unzipSync, zipSync } = await import('fflate');
+  let kit: Record<string, Uint8Array> = {};
   let hadMedia = false;
   try {
+    // Only the collection and the two small files that describe the media; never the audio itself.
     const files = unzipSync(bytes, {
       filter: (f) => {
         if (/^\d+$/.test(f.name)) hadMedia = true;
-        return COLLECTIONS.includes(f.name);
+        return COLLECTIONS.includes(f.name) || f.name === 'meta' || f.name === 'media';
       },
     });
-    collection = COLLECTIONS.map((n) => files[n]).find(Boolean);
+    const name = COLLECTIONS.find((n) => files[n]);
+    if (name) kit = { [name]: files[name], ...(files.meta ? { meta: files.meta } : {}), ...(files.media ? { media: files.media } : {}) };
   } catch {
     throw new Error('This file is not a working Anki package. Export the deck again from Anki and try once more.');
   }
-  if (!collection) throw new Error('This file has no Anki deck in it.');
-  const result = await api.importAnki(collection, hadMedia);
-  return { fileName: file.name, kind: 'anki', tables: result.tables, title: result.deckName };
+  if (!Object.keys(kit).length) throw new Error('This file has no Anki deck in it.');
+  // Stored, not compressed again: the collection is usually compressed already.
+  const result = await api.importAnki(zipSync(kit, { level: 0 }), hadMedia);
+  return { fileName: file.name, kind: 'anki', tables: result.tables, title: result.deckName, anki: { file, media: result.media } };
 }
 
 export async function readImportFile(file: File): Promise<ImportSource> {

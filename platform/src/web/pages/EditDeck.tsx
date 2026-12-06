@@ -9,6 +9,7 @@ import { BrandBar, brandStyle, Choice, ErrorNote, Spinner, StatusBadge, Toggle }
 import { mergeBranding } from '../../core/branding';
 import { RomanizeButton } from '../components/RomanizeButton';
 import { romanizable } from '../korean';
+import { AudioImportNote } from '../components/AudioImportNote';
 
 type Tab = 'share' | 'rules' | 'cards' | 'branding' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
@@ -50,7 +51,12 @@ export function EditDeckPage() {
       <Link to="/studio" className="text-sm text-slate-500 hover:text-slate-800">
         ← Your studio
       </Link>
-      {params.get('created') && <div className="rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900">Your deck is ready. Share the code below with your students.</div>}
+      {params.get('created') && (
+        <div className="rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900" role="status">
+          Your deck is ready. Share the code below with your students.
+          <AudioImportNote params={params} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold">{deck.title}</h1>
         <StatusBadge status={deck.moderationStatus} />

@@ -31,8 +31,12 @@ export interface ContainerOptions {
   backupDir?: string;
   /** How many database backups to keep. Default 14. */
   backupKeep?: number;
+  /** Most bytes of uploads (audio, pictures) one account may store. Default 500 MB. */
+  mediaQuotaBytes?: number;
   log?: Logger;
 }
+
+export const DEFAULT_MEDIA_QUOTA_MB = 500;
 
 export function createContainer(opts: ContainerOptions) {
   const { db, sqlite, close } = openDatabase(opts.dbFile);
@@ -62,12 +66,12 @@ export function createContainer(opts: ContainerOptions) {
     google,
     baseDomain: opts.baseDomain ?? 'localhost',
     auth: createAuthService(stores.users, stores.creators),
-    decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter }),
-    imports: createImportService({ limiter }),
+    decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter, media }),
+    imports: createImportService({ limiter, media, quotaBytes: opts.mediaQuotaBytes ?? DEFAULT_MEDIA_QUOTA_MB * 1024 * 1024 }),
     moderation: createModerationService({ decks: stores.decks, creators: stores.creators, reports: stores.reports, limiter }),
     progress: createProgressService({ decks: stores.decks, progress: stores.progress }),
     dashboard: createDashboardService({ decks: stores.decks, progress: stores.progress, settings: stores.settings }),
-    housekeeping: createHousekeeping({ maintenance, log }),
+    housekeeping: createHousekeeping({ maintenance, media, log }),
     backups: createBackupService({ maintenance, backupDir: opts.backupDir ?? join(opts.mediaDir, '..', 'backups'), mediaDir: opts.mediaDir, keep: opts.backupKeep ?? 14, log }),
   };
 }

@@ -195,11 +195,23 @@ export const ROUTES: RouteDoc[] = [
     path: '/api/studio/import/anki',
     tag: 'Studio',
     summary: 'Preview an Anki package or collection',
-    description: 'Send the .apkg/.colpkg, or just the collection inside it, as the raw body. Returns one table per note type; nothing is stored. 30 previews an hour.',
+    description:
+      'Send the .apkg/.colpkg, or a zip of its collection, `meta` and `media` index, or just the collection, as the raw body. Returns one table per note type, the audio file each field refers to (`sounds`), and where those files sit in the package (`media`); nothing is stored. 30 previews an hour.',
     access: 'member',
-    query: [{ name: 'media', description: '1 when the package had audio or pictures (they are not imported).', schema: { type: 'string', enum: ['1'] } }],
+    query: [{ name: 'media', description: '1 when the package had audio or pictures.', schema: { type: 'string', enum: ['1'] } }],
     body: { contentType: 'application/octet-stream', description: 'The package or collection bytes (up to 64 MB).' },
     responses: { 400: 'Not a readable Anki deck.', 413: 'Over 64 MB.', 429: 'Too many imports.' },
+  },
+  {
+    method: 'post',
+    path: '/api/studio/import/audio',
+    tag: 'Studio',
+    summary: 'Store a batch of audio files for imported words',
+    description:
+      'A zip whose entries are named as the deck refers to them (`meokda.mp3`); entries may be zstd-compressed as in new Anki packages. The format is read from the bytes, not the name (MP3, M4A, Ogg, WAV, WebM; 5 MB each). Returns `stored` (file name → media id, for `audioMediaId` on new cards) and `skipped` with reasons. Counts against the account media quota (`MEDIA_QUOTA_MB`). 120 batches an hour.',
+    access: 'member',
+    body: { contentType: 'application/zip', description: 'Up to 1,000 files and 32 MB per batch.' },
+    responses: { 400: 'Not a readable zip, or too many files.', 413: 'Over 32 MB, or over the media quota.', 429: 'Too many batches.' },
   },
   { method: 'patch', path: '/api/studio/creator', tag: 'Studio', summary: 'Change your display name or page branding', access: 'member', body: json(creatorSchema) },
   {

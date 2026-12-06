@@ -174,6 +174,8 @@ export interface MaintenanceStore {
   checkpoint(): Promise<void>;
   /** Write a consistent copy of the database to `destFile` while the app keeps running. */
   backup(destFile: string): Promise<{ bytes: number }>;
+  /** Uploads older than `before` that no card, deck or creator page uses (left by a cancelled import, say). */
+  orphanMedia(before: Date): Promise<string[]>;
 }
 
 export interface StoredMedia {
@@ -184,9 +186,16 @@ export interface StoredMedia {
   url: string;
 }
 
+/** A file the media store refuses (wrong type, too big); the message is shown to the user. */
+export class MediaRejectedError extends Error {}
+
 export interface MediaStore {
   put(input: { bytes: Uint8Array; mime: string; ownerId: string }): Promise<StoredMedia>;
   get(id: string): Promise<{ bytes: Uint8Array; mime: string } | null>;
+  /** Who uploaded these files and what they are; unknown ids are left out. */
+  info(ids: readonly string[]): Promise<Map<string, { ownerId: string; mime: string; size: number }>>;
+  /** Bytes and files an account has stored, for the media quota. */
+  usage(ownerId: string): Promise<{ bytes: number; files: number }>;
   remove(id: string): Promise<void>;
 }
 

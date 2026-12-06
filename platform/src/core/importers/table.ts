@@ -66,6 +66,8 @@ export interface ImportTable {
   notes?: string[];
   /** Roles the file itself declares for some columns (Anki's "#tags column:3"). */
   hints?: Record<number, FieldRole>;
+  /** Anki: the first audio file each field refers to ([sound:x.mp3]), '' when none; same shape as rows. */
+  sounds?: string[][];
 }
 
 /** One table per Anki note type: field names are the columns, tags come last. */
@@ -82,8 +84,14 @@ export interface AnkiImport {
   deckName?: string;
   /** One table per note type that has notes, most notes first. */
   tables: AnkiNoteTable[];
-  /** True when the package also had audio or pictures, which are not imported. */
+  /** True when the package also had audio or pictures. */
   hadMedia: boolean;
+  /**
+   * Audio files the notes refer to and where they sit in the package:
+   * deck file name -> zip entry ("0", "1" ...). `compressed`: entries are
+   * zstd frames (Anki 2.1.50+ exports); the server unpacks them on upload.
+   */
+  media?: { files: Record<string, string>; compressed: boolean };
 }
 
 /** One role per column. */
@@ -98,6 +106,9 @@ export interface ImportedCard {
   topic?: string;
   examples: Example[];
   writingPrompt?: string;
+  /** Anki: the word's audio file in the package; swapped for audioMediaId once uploaded. */
+  audioFile?: string;
+  audioMediaId?: string;
 }
 
 /** The same limits the server checks, so a preview never promises cards the server refuses. */
@@ -342,7 +353,18 @@ const clip = (s: string, max: number, mark: () => void) => {
   return `${s.slice(0, max - 1).trimEnd()}…`;
 };
 
-export function tableToCards(table: Pick<ImportTable, 'rows' | 'columns'>, mapping: Mapping): ConvertResult {
+/** Where a word's own audio is most likely: the word's field first, never an example sentence's. */
+const AUDIO_ROLES: FieldRole[] = ['term', 'reading', 'meaning', 'meaningAlt'];
+const SENTENCE_ROLES = new Set<FieldRole>(['example', 'exampleTranslation', 'exampleReading', 'example2', 'example2Translation', 'writingPrompt']);
+
+function wordAudio(sounds: readonly string[] | undefined, mapping: Mapping, idx: Record<FieldRole, number>): string | undefined {
+  if (!sounds?.length) return undefined;
+  for (const role of AUDIO_ROLES) if (idx[role] >= 0 && sounds[idx[role]]) return sounds[idx[role]];
+  // Often a field of its own ("Audio"), which the mapping ignores.
+  return sounds.find((s, i) => s && !SENTENCE_ROLES.has(mapping[i]));
+}
+
+export function tableToCards(table: Pick<ImportTable, 'rows' | 'columns' | 'sounds'>, mapping: Mapping): ConvertResult {
   const col = (role: FieldRole) => mapping.indexOf(role);
   const idx = Object.fromEntries(FIELD_ROLES.map((r) => [r, col(r)])) as Record<FieldRole, number>;
   // Anki tags ("korean::lesson_03 food") become a readable topic; a plain topic column is kept as it is.
@@ -385,6 +407,7 @@ export function tableToCards(table: Pick<ImportTable, 'rows' | 'columns'>, mappi
       topic: topicRaw ? clip((tagsAreTopics ? topicFromTags(topicRaw) : topicRaw) ?? '', CARD_LIMITS.topic, mark) || undefined : undefined,
       examples,
       writingPrompt: opt('writingPrompt', CARD_LIMITS.writingPrompt),
+      audioFile: wordAudio(table.sounds?.[i], mapping, idx),
     };
     for (const k of Object.keys(card) as (keyof ImportedCard)[]) if (card[k] === undefined) delete card[k];
     if (cut) shortened++;

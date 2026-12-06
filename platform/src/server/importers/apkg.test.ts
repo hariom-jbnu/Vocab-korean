@@ -1,79 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { zipSync, strToU8 } from 'fflate';
-import { zstdCompressSync } from 'node:zlib';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AnkiImportError, extractCollection, readAnkiPackage } from './apkg';
+import { AnkiImportError, extractCollection, readAnkiPackage, readMediaIndex } from './apkg';
+import { decodeMediaEntries, decodePackageVersion, encodeMediaEntries, ProtobufError, readFields } from './protobuf';
+import { legacyCollection, modernCollection, modernPackage, TINY_MP3, TINY_OGG } from './testing';
 import { guessMapping, mappingProblem, tableToCards } from '../../core/importers/table';
 import { createContainer, type Container } from '../container';
 import { createApp } from '../http/app';
-
-const NOTES = [
-  { mid: 1, flds: ['먹다', 'to eat<br>to consume', '[sound:meokda.mp3]'], tags: ' korean::verbs ' },
-  { mid: 1, flds: ['<b>물</b>', 'water&nbsp;', ''], tags: '' },
-  { mid: 2, flds: ['저는 {{c1::학교}}에 가요.', 'school'], tags: 'cloze' },
-];
-
-/** A schema-11 collection as Anki 2.1 writes it (only the columns the reader uses). */
-function legacyCollection(): Buffer {
-  const db = new Database(':memory:');
-  db.exec(`create table col (id integer primary key, models text, decks text);
-    create table notes (id integer primary key, guid text, mid integer, mod integer, usn integer, tags text, flds text, sfld text, csum integer, flags integer, data text);
-    create table cards (id integer primary key, nid integer, did integer, ord integer);`);
-  const models = {
-    1: {
-      name: 'Korean Vocab',
-      flds: [
-        { name: 'Back', ord: 1 },
-        { name: 'Front', ord: 0 },
-        { name: 'Audio', ord: 2 },
-      ],
-    },
-    2: {
-      name: 'Cloze',
-      flds: [
-        { name: 'Text', ord: 0 },
-        { name: 'Extra', ord: 1 },
-      ],
-    },
-  };
-  const decks = { 1: { name: 'Default' }, 1700: { name: 'Korean::TOPIK I' } };
-  db.prepare('insert into col values (1, ?, ?)').run(JSON.stringify(models), JSON.stringify(decks));
-  NOTES.forEach((n, i) => {
-    db.prepare('insert into notes (id, mid, tags, flds) values (?, ?, ?, ?)').run(i + 1, n.mid, n.tags, n.flds.join('\x1f'));
-    db.prepare('insert into cards values (?, ?, ?, 0)').run(i + 1, i + 1, 1700);
-  });
-  const out = db.serialize();
-  db.close();
-  return out;
-}
-
-/** A schema-18 collection (Anki 2.1.50+): note types and fields in their own tables, sub-decks split by 0x1f. */
-function modernCollection(): Buffer {
-  const db = new Database(':memory:');
-  db.exec(`create table col (id integer primary key, models text, decks text);
-    create table notetypes (id integer primary key, name text, mtime_secs integer, usn integer, config blob);
-    create table fields (ntid integer, ord integer, name text, config blob, primary key (ntid, ord));
-    create table decks (id integer primary key, name text, mtime_secs integer, usn integer, common blob, kind blob);
-    create table notes (id integer primary key, guid text, mid integer, mod integer, usn integer, tags text, flds text, sfld text, csum integer, flags integer, data text);
-    create table cards (id integer primary key, nid integer, did integer, ord integer);`);
-  db.prepare("insert into col values (1, '', '')").run();
-  db.prepare("insert into notetypes (id, name) values (1, 'Basic')").run();
-  db.prepare("insert into fields (ntid, ord, name) values (1, 0, 'Korean'), (1, 1, 'English'), (1, 2, 'Romanization')").run();
-  db.prepare("insert into decks (id, name) values (1, 'Default'), (5, 'Korean\x1fDaily words')").run();
-  [
-    ['학교', 'school', 'hakgyo'],
-    ['친구', 'friend', 'chingu'],
-  ].forEach((f, i) => {
-    db.prepare('insert into notes (id, mid, tags, flds) values (?, 1, ?, ?)').run(i + 1, '', f.join('\x1f'));
-    db.prepare('insert into cards values (?, ?, 5, 0)').run(i + 1, i + 1);
-  });
-  const out = db.serialize();
-  db.close();
-  return out;
-}
 
 describe('Anki packages', () => {
   it('reads a schema-11 package: field order, HTML, tags and the deck name', () => {
@@ -91,11 +28,18 @@ describe('Anki packages', () => {
       ['먹다', 'to eat; to consume', '', 'korean::verbs'],
       ['물', 'water', '', ''],
     ]);
-    expect(vocab.notes?.join(' ')).toMatch(/not imported/);
+    expect(vocab.notes?.join(' ')).toMatch(/1 note has audio, which comes along with the words. Pictures are not imported./);
+    // The audio reference is kept per field, and the media index says where the file is.
+    expect(vocab.sounds).toEqual([
+      ['', '', 'meokda.mp3', ''],
+      ['', '', '', ''],
+    ]);
+    expect(r.media).toEqual({ files: { 'meokda.mp3': '0' }, compressed: false });
 
     const mapping = guessMapping(vocab);
     expect(mapping).toEqual(['term', 'meaning', 'ignore', 'topic']);
-    expect(tableToCards(vocab, mapping).cards[0]).toEqual({ term: '먹다', meaning: 'to eat; to consume', topic: 'verbs', examples: [] });
+    expect(tableToCards(vocab, mapping).cards[0]).toEqual({ term: '먹다', meaning: 'to eat; to consume', topic: 'verbs', examples: [], audioFile: 'meokda.mp3' });
+    expect(tableToCards(vocab, mapping).cards[1].audioFile).toBeUndefined();
 
     expect(r.tables[1].rows[0][0]).toBe('저는 학교에 가요.');
   });
@@ -130,6 +74,89 @@ describe('Anki packages', () => {
     const empty = new Database(':memory:');
     empty.exec('create table other (x)');
     expect(() => readAnkiPackage(empty.serialize())).toThrow(/no Anki notes/);
+  });
+});
+
+describe('Anki audio', () => {
+  it('reads the zstd + protobuf media list of new packages, and only keeps audio the notes use', () => {
+    const apkg = modernPackage(
+      [
+        ['학교 [sound:hakgyo.mp3]', 'school', 'hakgyo'],
+        ['친구', 'friend <img src="friends.jpg">', 'chingu'],
+        ['물', 'water [sound:missing.mp3]', 'mul'],
+      ],
+      { 'friends.jpg': new Uint8Array([1]), 'hakgyo.mp3': TINY_MP3, 'unused.mp3': TINY_MP3 },
+    );
+    const r = readAnkiPackage(apkg);
+    expect(r.media).toEqual({ files: { 'hakgyo.mp3': '1' }, compressed: true });
+    const t = r.tables[0];
+    expect(t.rows[0][0]).toBe('학교');
+    expect(t.sounds?.map((row) => row[0])).toEqual(['hakgyo.mp3', '', '']);
+    const cards = tableToCards(t, guessMapping(t)).cards;
+    expect(cards.map((c) => c.audioFile)).toEqual(['hakgyo.mp3', undefined, undefined]);
+  });
+
+  it('reads the small zip the website sends (collection, meta and media list, no media files)', () => {
+    const full = modernPackage([['학교 [sound:hakgyo.mp3]', 'school', 'hakgyo']], { 'hakgyo.mp3': TINY_MP3 }, { stub: false });
+    const parts = unzipSync(full);
+    const kit = zipSync({ meta: parts.meta, media: parts.media, 'collection.anki21b': parts['collection.anki21b'] });
+    const r = readAnkiPackage(kit, { hadMedia: true });
+    expect(r.hadMedia).toBe(true);
+    expect(r.media).toEqual({ files: { 'hakgyo.mp3': '0' }, compressed: true });
+  });
+
+  it('prefers the word field, skips sentence audio, and uses an audio-only field', () => {
+    const table = { columns: ['Word', 'Meaning', 'Sentence', 'Audio'], rows: [['a', 'b', 'c', '']], sounds: [['', '', 'sentence.mp3', 'word.mp3']] };
+    expect(tableToCards(table, ['term', 'meaning', 'example', 'ignore']).cards[0].audioFile).toBe('word.mp3');
+    const own = { ...table, sounds: [['own.mp3', '', 'sentence.mp3', 'word.mp3']] };
+    expect(tableToCards(own, ['term', 'meaning', 'example', 'ignore']).cards[0].audioFile).toBe('own.mp3');
+    const onlySentence = { ...table, sounds: [['', '', 'sentence.mp3', '']] };
+    expect(tableToCards(onlySentence, ['term', 'meaning', 'example', 'ignore']).cards[0].audioFile).toBeUndefined();
+  });
+
+  it('a damaged or unsafe media list costs the audio, not the words', () => {
+    const bad = zipSync({ 'collection.anki2': legacyCollection(), media: strToU8('{not json') });
+    const r = readAnkiPackage(bad);
+    expect(r.media).toBeUndefined();
+    expect(r.tables[0].rows).toHaveLength(2);
+    const index = readMediaIndex(strToU8(JSON.stringify({ 0: '../evil.mp3', 1: 'a/b.mp3', 2: 'ok.mp3', x: 'bad-key.mp3' })), 2);
+    expect([...index.files]).toEqual([['ok.mp3', '2']]);
+  });
+
+  it('protobuf: reads what it writes, and refuses truncated messages', () => {
+    const names = ['가방.mp3', 'b.ogg', ''];
+    expect(decodeMediaEntries(encodeMediaEntries(names))).toEqual(names);
+    expect(decodePackageVersion(new Uint8Array([0x08, 0x03]))).toBe(3);
+    expect(decodePackageVersion(new Uint8Array([]))).toBe(0);
+    // A 64-bit field and a 32-bit field are skipped by length.
+    expect(readFields(new Uint8Array([0x09, 1, 2, 3, 4, 5, 6, 7, 8, 0x15, 1, 2, 3, 4, 0x08, 0x96, 0x01]))).toEqual([{ field: 1, wire: 0, int: 150 }]);
+    expect(() => readFields(new Uint8Array([0x0a, 0x05, 1]))).toThrow(ProtobufError);
+    expect(() => readFields(new Uint8Array([0x08, 0x80]))).toThrow(ProtobufError);
+    expect(() => readFields(new Uint8Array([0x0b]))).toThrow(/wire type 3/);
+  });
+});
+
+/** Decks written by Anki 26.09's own exporter (scripts/make-anki-fixtures.py). */
+const realPackage = (name: 'anki-modern' | 'anki-legacy') => new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', `${name}.apkg`)));
+
+describe('Packages exported by Anki itself', () => {
+  it.each([
+    ['anki-modern', true],
+    ['anki-legacy', false],
+  ] as const)('%s: reads the words, the deck name and the audio the notes use', (name, compressed) => {
+    // The new format has a WAL header and `COLLATE unicase` columns, which plain SQLite cannot open or scan.
+    const r = readAnkiPackage(realPackage(name));
+    expect(r.deckName).toBe('Audio test');
+    expect(r.media?.compressed).toBe(compressed);
+    expect(Object.keys(r.media!.files).sort()).toEqual(['친구.wav', '학교.wav']); // not unused.wav
+    const t = r.tables[0];
+    expect(t.columns).toEqual(['Front', 'Back', 'Tags']);
+    expect(t.rows).toEqual([
+      ['학교', 'school', ''],
+      ['친구', 'friend', ''],
+      ['물', 'water', ''],
+    ]);
+    expect(t.sounds?.map((row) => row[0])).toEqual(['학교.wav', '친구.wav', '']);
   });
 });
 
@@ -171,6 +198,98 @@ describe('HTTP: import and export', () => {
     const bad = await app.request('/api/studio/import/anki', { method: 'POST', headers: { Cookie: cookie, ...octet }, body: 'nope' });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as { error: string }).error).toMatch(/not an Anki deck/);
+  });
+
+  async function postAudio(cookie: string | null, files: Record<string, Uint8Array>) {
+    const headers: Record<string, string> = { 'Content-Type': 'application/zip' };
+    if (cookie) headers.Cookie = cookie;
+    return app.request('/api/studio/import/audio', { method: 'POST', headers, body: zipSync(files) });
+  }
+
+  it('stores imported audio by its bytes, then puts it on new cards of the same owner only', async () => {
+    expect((await postAudio(null, { 'a.mp3': TINY_MP3 })).status).toBe(401);
+    const cookie = await member('priya');
+    const res = await postAudio(cookie, {
+      'meokda.mp3': TINY_MP3,
+      // New Anki packages compress each file with zstd; the server unpacks it.
+      '학교.ogg': zstdCompressSync(TINY_OGG),
+      'fake.mp3': strToU8('this is not audio at all, just text'),
+      'notes.txt': strToU8('hello'),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { stored: Record<string, string>; skipped: { name: string; reason: string }[]; usage: { bytes: number } };
+    expect(Object.keys(body.stored).sort()).toEqual(['meokda.mp3', '학교.ogg']);
+    expect(body.skipped).toEqual([
+      { name: 'fake.mp3', reason: 'not a known audio format' },
+      { name: 'notes.txt', reason: 'not an audio file' },
+    ]);
+    expect(body.usage.bytes).toBe(TINY_MP3.length + TINY_OGG.length);
+    const ogg = await app.request(`/media/${body.stored['학교.ogg']}`);
+    expect(ogg.headers.get('content-type')).toBe('audio/ogg');
+    expect(new Uint8Array(await ogg.arrayBuffer())).toEqual(TINY_OGG);
+
+    const create = (who: string, audioMediaId: string) =>
+      app.request('/api/studio/decks', {
+        method: 'POST',
+        headers: { Cookie: who, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'With audio', targetLang: 'ko', sourceLang: 'en', cards: [{ term: '먹다', meaning: 'to eat', audioMediaId }] }),
+      });
+    const ok = await create(cookie, body.stored['meokda.mp3']);
+    expect(ok.status).toBe(201);
+    const { deck } = (await ok.json()) as { deck: { code: string } };
+    const practice = (await (await app.request(`/api/decks/code/${deck.code}`)).json()) as { cards: { audioMediaId?: string }[] };
+    expect(practice.cards[0].audioMediaId).toBe(body.stored['meokda.mp3']);
+
+    // Someone else's file, or a made-up id, cannot be put on a card.
+    const ravi = await member('ravi');
+    const stolen = await create(ravi, body.stored['meokda.mp3']);
+    expect(stolen.status).toBe(400);
+    expect(((await stolen.json()) as { error: string }).error).toMatch(/audio for “먹다” was not found/);
+    expect((await create(cookie, 'nope.mp3')).status).toBe(400);
+  });
+
+  it('imports a package exported by Anki with its audio, as the website does', async () => {
+    const cookie = await member('priya');
+    const apkg = realPackage('anki-modern');
+    const parts = unzipSync(apkg);
+    // Step 1: the website sends the collection, meta and media list only.
+    const kit = zipSync({ meta: parts.meta, media: parts.media, 'collection.anki21b': parts['collection.anki21b'] });
+    const preview = await app.request('/api/studio/import/anki?media=1', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream' }, body: kit });
+    expect(preview.status).toBe(200);
+    const { media, tables } = (await preview.json()) as { media: { files: Record<string, string> }; tables: { sounds: string[][] }[] };
+    expect(tables[0].sounds.map((r) => r[0])).toEqual(['학교.wav', '친구.wav', '']);
+    // Step 2: it sends the files the cards use, still zstd-packed as Anki left them.
+    const res = await postAudio(cookie, Object.fromEntries(Object.entries(media.files).map(([name, entry]) => [name, parts[entry]])));
+    const body = (await res.json()) as { stored: Record<string, string>; skipped: unknown[] };
+    expect(body.skipped).toEqual([]);
+    const wav = await app.request(`/media/${body.stored['학교.wav']}`);
+    expect(wav.headers.get('content-type')).toBe('audio/wav');
+    expect(new Uint8Array(await wav.arrayBuffer())).toEqual(new Uint8Array(zstdDecompressSync(parts[media.files['학교.wav']])));
+  });
+
+  it('keeps each account within its media quota', async () => {
+    c.close();
+    c = createContainer({ dbFile: ':memory:', mediaDir: dir, mediaQuotaBytes: 100 });
+    app = createApp(c);
+    const cookie = await member('priya');
+    expect((await postAudio(cookie, { 'a.mp3': TINY_MP3 })).status).toBe(200);
+    const over = await postAudio(cookie, { 'b.mp3': TINY_MP3 });
+    expect(over.status).toBe(413);
+    expect(((await over.json()) as { error: string }).error).toMatch(/limit for this account/);
+    // The same quota applies to single uploads.
+    const form = new FormData();
+    form.set('file', new File([TINY_MP3], 'c.mp3', { type: 'audio/mpeg' }));
+    expect((await app.request('/api/media', { method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost' }, body: form })).status).toBe(413);
+  });
+
+  it('refuses a broken zip and oversized batches', async () => {
+    const cookie = await member('priya');
+    const broken = await app.request('/api/studio/import/audio', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/zip' }, body: 'not a zip' });
+    expect(broken.status).toBe(400);
+    const many = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`${i}.mp3`, TINY_MP3]));
+    const tooMany = await postAudio(cookie, many);
+    expect(tooMany.status).toBe(400);
+    expect(((await tooMany.json()) as { error: string }).error).toMatch(/at most 1000 files/);
   });
 
   it('creates a 2,000-card deck from imported cards and exports it as CSV and Anki text, owner only', async () => {
