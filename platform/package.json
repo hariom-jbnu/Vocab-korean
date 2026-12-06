@@ -18,13 +18,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "backup": "tsx src/server/backup.ts",
+    "restore": "tsx src/server/restore.ts",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.19",
     "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.19",
+    "pino": "^10.4.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router-dom": "^7.13.0",
@@ -40,6 +44,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "concurrently": "^9.2.5",
     "drizzle-kit": "^0.31.11",
+    "pino-pretty": "^13.2.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",

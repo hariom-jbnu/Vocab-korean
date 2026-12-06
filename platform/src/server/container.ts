@@ -7,13 +7,17 @@
  *   google: realGoogleProvider(id, key) instead of mockGoogleProvider()
  * Services, routes and the website stay as they are.
  */
+import { join } from 'node:path';
 import { openDatabase } from './adapters/sqlite/db';
-import { sqliteCreatorStore, sqliteDeckStore, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteUserStore } from './adapters/sqlite/stores';
+import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteUserStore } from './adapters/sqlite/stores';
 import { localMediaStore, mockGoogleProvider } from './adapters/local';
 import { createAuthService } from './services/auth';
 import { createDeckService } from './services/decks';
 import { createModerationService } from './services/moderation';
 import { createProgressService } from './services/progress';
+import { createHousekeeping } from './services/housekeeping';
+import { createBackupService } from './services/backup';
+import { silentLogger, type Logger } from './logger';
 import type { GoogleProvider } from './ports';
 
 export interface ContainerOptions {
@@ -21,10 +25,16 @@ export interface ContainerOptions {
   mediaDir: string;
   baseDomain?: string;
   google?: GoogleProvider;
+  /** Where backups go. Default: <mediaDir>/../backups. */
+  backupDir?: string;
+  /** How many database backups to keep. Default 14. */
+  backupKeep?: number;
+  log?: Logger;
 }
 
 export function createContainer(opts: ContainerOptions) {
-  const { db, close } = openDatabase(opts.dbFile);
+  const { db, sqlite, close } = openDatabase(opts.dbFile);
+  const log = opts.log ?? silentLogger();
 
   const stores = {
     decks: sqliteDeckStore(db),
@@ -34,13 +44,16 @@ export function createContainer(opts: ContainerOptions) {
     reports: sqliteReportStore(db),
   };
   const limiter = sqliteRateLimiter(db);
+  const maintenance = sqliteMaintenance(db, sqlite);
   const media = localMediaStore(db, opts.mediaDir);
   const google = opts.google ?? mockGoogleProvider();
 
   return {
     db,
     close,
+    log,
     stores,
+    maintenance,
     media,
     limiter,
     google,
@@ -49,6 +62,8 @@ export function createContainer(opts: ContainerOptions) {
     decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter }),
     moderation: createModerationService({ decks: stores.decks, creators: stores.creators, reports: stores.reports, limiter }),
     progress: createProgressService({ decks: stores.decks, progress: stores.progress }),
+    housekeeping: createHousekeeping({ maintenance, log }),
+    backups: createBackupService({ maintenance, backupDir: opts.backupDir ?? join(opts.mediaDir, '..', 'backups'), mediaDir: opts.mediaDir, keep: opts.backupKeep ?? 14, log }),
   };
 }
 

@@ -3,9 +3,14 @@
  * answer; the rules live in services/ and core/.
  */
 import { Hono, type Context } from 'hono';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
-import { randomBytes } from 'node:crypto';
+import { requestId, type RequestIdVariables } from 'hono/request-id';
+import { secureHeaders } from 'hono/secure-headers';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { codeProblem, normalizeCode } from '../../core/code';
 import { slugFromHost } from '../../core/tenant';
@@ -15,25 +20,110 @@ import { AuthError } from '../services/auth';
 import { DeckError, parseOrThrow } from '../services/decks';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../adapters/local';
+import { APP_VERSION } from '../version';
 
 export const SESSION_COOKIE = 'vp_session';
 const STATE_COOKIE = 'vp_oauth_state';
 
-type Env = { Variables: { user: User | null } };
+type Env = { Variables: { user: User | null } & RequestIdVariables };
 
 export interface AppOptions {
-  /** Mark cookies Secure (set when serving over https in production). */
+  /** Mark cookies Secure and send HSTS (set when serving over https). */
   secureCookies?: boolean;
+  /** Read the caller's address from X-Forwarded-For. Only behind a proxy you run: anyone can send that header. */
+  trustProxy?: boolean;
+  /** The public address (e.g. https://vocab.example.com), also accepted as a form origin behind a proxy. */
+  publicUrl?: string;
 }
+
+/** JSON bodies: generous for pasted word lists (200,000 characters of Korean is about 600 KB). */
+export const JSON_BODY_LIMIT = 2 * 1024 * 1024;
+/** Uploads: the largest allowed media file is 5 MB, plus form overhead. */
+export const UPLOAD_BODY_LIMIT = 6 * 1024 * 1024;
+
+/** Content Security Policy: only our own scripts; media and images may also be blob:/data: URLs. */
+export const CSP = {
+  defaultSrc: ["'self'"],
+  scriptSrc: ["'self'"],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  imgSrc: ["'self'", 'data:', 'blob:'],
+  mediaSrc: ["'self'", 'data:', 'blob:'],
+  fontSrc: ["'self'", 'data:'],
+  connectSrc: ["'self'"],
+  objectSrc: ["'none'"],
+  baseUri: ["'self'"],
+  formAction: ["'self'"],
+  frameAncestors: ["'self'"],
+};
 
 export function createApp(c: Container, opts: AppOptions = {}) {
   const app = new Hono<Env>();
+  const log = c.log;
+  const publicOrigin = opts.publicUrl ? new URL(opts.publicUrl).origin : undefined;
 
   const setSession = (ctx: Context<Env>, token: string, expiresAt: Date) =>
     setCookie(ctx, SESSION_COOKIE, token, { httpOnly: true, sameSite: 'Lax', path: '/', expires: expiresAt, secure: !!opts.secureCookies });
 
-  /** Address of the caller, for rate limits. Behind a proxy, x-forwarded-for carries it. */
-  const clientKey = (ctx: Context<Env>) => ctx.req.header('x-forwarded-for')?.split(',')[0].trim() || ctx.req.header('x-real-ip') || 'local';
+  /**
+   * Address of the caller, for rate limits. The socket address unless we sit
+   * behind our own proxy, because X-Forwarded-For is easy to fake.
+   */
+  const clientKey = (ctx: Context<Env>) => {
+    if (opts.trustProxy) {
+      const forwarded = ctx.req.header('x-forwarded-for')?.split(',')[0].trim() || ctx.req.header('x-real-ip');
+      if (forwarded) return forwarded;
+    }
+    try {
+      return getConnInfo(ctx).remote.address ?? 'local';
+    } catch {
+      return 'local'; // in-process requests (tests) have no socket
+    }
+  };
+
+  /* ---------------- Cross-cutting middleware ---------------- */
+
+  // Every request gets an id (or keeps a sane one from the caller); it is sent back and logged.
+  app.use('*', requestId({ generator: () => randomUUID() }));
+
+  // One log line per request: method, path, status, time.
+  app.use('*', async (ctx, next) => {
+    const started = performance.now();
+    await next();
+    const status = ctx.res.status;
+    const line = { reqId: ctx.get('requestId'), method: ctx.req.method, path: ctx.req.path, status, ms: Math.round(performance.now() - started) };
+    if (status >= 500) log.error(line, 'request failed');
+    else if (ctx.req.path === '/api/health' || ctx.req.path === '/api/ready') log.debug(line, 'request');
+    else log.info(line, 'request');
+  });
+
+  app.use(
+    '*',
+    secureHeaders({
+      contentSecurityPolicy: CSP,
+      strictTransportSecurity: opts.secureCookies ? 'max-age=15552000; includeSubDomains' : false,
+      referrerPolicy: 'strict-origin-when-cross-origin',
+    })
+  );
+
+  // Form posts (the pretend-Google page, uploads) must come from our own pages.
+  app.use(
+    '/api/*',
+    csrf({
+      origin: (origin, ctx) => {
+        if (publicOrigin && origin === publicOrigin) return true;
+        try {
+          return new URL(origin).host === (ctx.req.header('host') ?? new URL(ctx.req.url).host);
+        } catch {
+          return false;
+        }
+      },
+    })
+  );
+
+  const tooBig = (ctx: Context<Env>) => ctx.json({ error: 'That is too much data for one request.' }, 413);
+  const jsonLimit = bodyLimit({ maxSize: JSON_BODY_LIMIT, onError: tooBig });
+  const uploadLimit = bodyLimit({ maxSize: UPLOAD_BODY_LIMIT, onError: tooBig });
+  app.use('/api/*', (ctx, next) => (ctx.req.path === '/api/media' ? uploadLimit(ctx, next) : jsonLimit(ctx, next)));
 
   /** The signed-in user, or a new guest so learners never hit a sign-up wall. */
   async function userOrGuest(ctx: Context<Env>): Promise<User> {
@@ -64,8 +154,9 @@ export function createApp(c: Container, opts: AppOptions = {}) {
       return ctx.json({ error: err.message }, err.status);
     }
     if (err instanceof MediaRejectedError) return ctx.json({ error: err.message }, 400);
-    console.error(err);
-    return ctx.json({ error: 'Something went wrong on the server.' }, 500);
+    const reqId = ctx.get('requestId');
+    log.error({ err, reqId, method: ctx.req.method, path: ctx.req.path }, 'unhandled error');
+    return ctx.json({ error: 'Something went wrong on the server.', requestId: reqId }, 500);
   });
 
   // Load the user behind the session cookie on every API call.
@@ -75,7 +166,21 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     await next();
   });
 
-  app.get('/api/health', (ctx) => ctx.json({ ok: true }));
+  const startedAt = Date.now();
+
+  /** Liveness: the process answers. */
+  app.get('/api/health', (ctx) => ctx.json({ ok: true, version: APP_VERSION, uptimeS: Math.round((Date.now() - startedAt) / 1000) }));
+
+  /** Readiness: the database answers too. 503 tells a load balancer to wait. */
+  app.get('/api/ready', async (ctx) => {
+    try {
+      await c.maintenance.ping();
+      return ctx.json({ ok: true, checks: { database: 'ok' } });
+    } catch (err) {
+      log.error({ err }, 'readiness check failed');
+      return ctx.json({ ok: false, checks: { database: 'failing' } }, 503);
+    }
+  });
 
   /** Settings the website needs, plus the creator subdomain this request came in on. */
   app.get('/api/config', (ctx) =>

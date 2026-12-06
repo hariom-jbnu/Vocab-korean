@@ -95,6 +95,20 @@ export interface ReportStore {
 
 /* ---------------- Infrastructure ---------------- */
 
+/** Upkeep of the database itself: health check, pruning, backups. */
+export interface MaintenanceStore {
+  /** A cheap query that proves the database answers. Throws if it does not. */
+  ping(): Promise<void>;
+  /** Delete sessions that expired before `now`. Returns how many. */
+  pruneExpiredSessions(now: Date): Promise<number>;
+  /** Delete rate-limit rows older than `before`. Returns how many. */
+  pruneRateEvents(before: Date): Promise<number>;
+  /** Fold the write-ahead log back into the main file (keeps the WAL small). */
+  checkpoint(): Promise<void>;
+  /** Write a consistent copy of the database to `destFile` while the app keeps running. */
+  backup(destFile: string): Promise<{ bytes: number }>;
+}
+
 export interface StoredMedia {
   id: string;
   mime: string;

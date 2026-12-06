@@ -87,15 +87,16 @@ describe('HTTP: the end-to-end flow', () => {
   });
 
   it('runs the mock Google sign-in with a state check', async () => {
+    // Browsers send Origin on form posts; the CSRF check needs it.
     const start = await app.request('/api/auth/google/start?next=/studio');
     expect(start.status).toBe(302);
     const stateCookie = start.headers.get('set-cookie')!.split(';')[0];
     const state = decodeURIComponent(stateCookie.split('=')[1]);
-    const bad = await app.request('/api/auth/google/mock', { method: 'POST', headers: { Cookie: stateCookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'state=forged&email=a@b.co' });
+    const bad = await app.request('/api/auth/google/mock', { method: 'POST', headers: { Cookie: stateCookie, 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://localhost' }, body: 'state=forged&email=a@b.co' });
     expect(bad.status).toBe(400);
     const ok = await app.request('/api/auth/google/mock', {
       method: 'POST',
-      headers: { Cookie: stateCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { Cookie: stateCookie, 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://localhost' },
       body: new URLSearchParams({ state, email: 'gita@example.com', name: 'Gita' }).toString(),
     });
     expect(ok.status).toBe(302);

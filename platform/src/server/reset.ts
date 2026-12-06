@@ -1,7 +1,14 @@
-/** Delete the local database and uploaded files (the .data folder). */
-import { rmSync } from 'node:fs';
+/** Delete the local database and uploaded files. Backups are kept. */
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { loadConfig } from './config';
 
-const { dataDir } = loadConfig();
-rmSync(dataDir, { recursive: true, force: true });
-console.log(`Removed ${dataDir}. Run "npm run seed" to add the sample decks again.`);
+const { dataDir, dbFile, mediaDir, backupDir } = loadConfig();
+const dbName = basename(dbFile);
+const files = existsSync(dirname(dbFile)) ? readdirSync(dirname(dbFile)) : [];
+for (const name of files) {
+  if (name === dbName || name.startsWith(`${dbName}-`)) rmSync(join(dirname(dbFile), name), { force: true });
+}
+rmSync(mediaDir, { recursive: true, force: true });
+console.log(`Removed the database and uploads in ${dataDir} (backups in ${backupDir} are kept).`);
+console.log('Run "npm run seed" to add the sample decks again.');

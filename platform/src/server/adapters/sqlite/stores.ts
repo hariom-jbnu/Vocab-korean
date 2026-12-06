@@ -6,9 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Card, Creator, Deck, Report, SkillMode } from '../../../core/types';
 import { SKILL_MODES } from '../../../core/types';
-import type { CreatorStore, DeckStore, ProgressStore, RateLimiter, ReportStore, StoredUser, UserStore } from '../../ports';
+import type { CreatorStore, DeckStore, MaintenanceStore, ProgressStore, RateLimiter, ReportStore, StoredUser, UserStore } from '../../ports';
 import { DuplicateCodeError } from '../../ports';
-import type { Db } from './db';
+import { statSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import type { Db, Sqlite } from './db';
 import * as t from './schema';
 
 const now = () => new Date().toISOString();
@@ -350,6 +353,31 @@ export function sqliteRateLimiter(db: Db, clock: () => number = Date.now): RateL
         tx.insert(t.rateEvents).values({ key, at }).run();
         return { ok: true, retryAfterMs: 0 };
       });
+    },
+  };
+}
+
+/* ---------------- Maintenance ---------------- */
+
+export function sqliteMaintenance(db: Db, sqlite: Sqlite): MaintenanceStore {
+  return {
+    async ping() {
+      sqlite.prepare('select 1').get();
+    },
+    async pruneExpiredSessions(at) {
+      return db.delete(t.sessions).where(lt(t.sessions.expiresAt, at.getTime())).run().changes;
+    },
+    async pruneRateEvents(before) {
+      return db.delete(t.rateEvents).where(lt(t.rateEvents.at, before.getTime())).run().changes;
+    },
+    async checkpoint() {
+      sqlite.pragma('wal_checkpoint(TRUNCATE)');
+    },
+    async backup(destFile) {
+      await mkdir(dirname(destFile), { recursive: true });
+      // SQLite's online backup API: a consistent snapshot even while writes go on.
+      await sqlite.backup(destFile);
+      return { bytes: statSync(destFile).size };
     },
   };
 }

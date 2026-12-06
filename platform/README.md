@@ -27,9 +27,15 @@ Other commands:
 
 ```bash
 npm test          # all tests (Vitest)
-npm run reset     # delete the local database and uploads (.data/)
+npm run check     # type check + tests
+npm run reset     # delete the local database and uploads (backups are kept)
 npm run build && npm start   # one process on http://localhost:8787, like production
+npm run backup    # copy the database and uploads to .data/backups (safe while running)
+npm run backup -- --list
+npm run restore -- .data/backups/vocab-<time>.db   # stop the server first
 ```
+
+Health checks: `GET /api/health` (the process answers, with the version) and `GET /api/ready` (the database answers too; 503 if not).
 
 If `npm install` fails on `better-sqlite3`, install build tools once: `sudo apt install build-essential python3`, then run `npm install` again.
 
@@ -97,7 +103,30 @@ Every deck row has `creator_id`, `code` (unique), `source_lang`, `target_lang`, 
 
 ## Settings
 
-All optional. Copy `.env.example` to `.env` to change them: `DATA_DIR`, `API_PORT`, `WEB_PORT`, `BASE_DOMAIN`, `GOOGLE_PROVIDER`.
+All optional. Copy `.env.example` to `.env` to change them. They are checked when the server starts, and a bad value stops it with a message that names the setting.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `DATA_DIR` | `.data` | Database, uploads and backups |
+| `API_PORT`, `WEB_PORT`, `HOST` | `8787`, `5173`, `0.0.0.0` | Where the API and dev site listen |
+| `BASE_DOMAIN` | `localhost` | Creator subdomains (`ravi.localhost`) |
+| `PUBLIC_URL` | (none) | Public https address; turns on Secure cookies and HSTS |
+| `LOG_LEVEL`, `LOG_FORMAT` | `info`, `pretty` (json in production) | Structured logs with a request id on every line |
+| `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For` (only behind your own proxy) |
+| `BACKUP_DIR`, `BACKUP_KEEP` | `.data/backups`, `14` | Where `npm run backup` writes, and how many copies it keeps |
+| `HOUSEKEEPING_MINUTES` | `60` | How often expired sessions and old rate-limit rows are pruned |
+| `GOOGLE_PROVIDER` | `mock` | Pretend-Google page locally |
+
+## Production readiness
+
+- **Security headers** on every response: a Content Security Policy (only our own scripts), `X-Frame-Options`, `nosniff`, a referrer policy, and HSTS when served over https.
+- **CSRF check**: form posts must come from our own pages (Origin check).
+- **Body limits**: 2 MB for JSON, 6 MB for uploads (413 otherwise).
+- **Request ids**: every response has `X-Request-Id`; the same id is on the log line, and on the error body of a 500, so a user's report can be matched to the log.
+- **Rate limits** use the real socket address; `X-Forwarded-For` only counts with `TRUST_PROXY=true`.
+- **SQLite tuned for a server**: WAL, `synchronous=NORMAL`, `busy_timeout=5000`, foreign keys on; the WAL is folded back on shutdown and by housekeeping.
+- **Graceful shutdown**: on Ctrl+C or SIGTERM the server finishes open requests, then closes the database.
+- **Backups**: SQLite's online backup API makes a consistent copy while the server runs; uploads are copied incrementally. `restore` checks the file's integrity first, refuses while the server runs, and keeps the previous database.
 
 ## Not done yet (next steps)
 
