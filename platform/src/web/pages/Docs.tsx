@@ -103,7 +103,11 @@ export function DocsPage() {
           </li>
           <li>
             <b>Reviews coming up</b> for the next 14 days, <b>memory strength</b> (learning, young, mature, mastered: how many days a word would stay without a review), a six-month <b>activity</b>{' '}
-            map, and <b>words that keep slipping</b> (missed in half their recent answers, or forgotten 8 or more times after being learned: a “leech”).
+            map, and <b>words that keep slipping</b> (missed in half their recent answers, or forgotten 8 or more times after being learned: a “leech”; the deck's teacher can change the number).
+          </li>
+          <li>
+            <b>Paused words</b>: when a word turns into a leech during practice, a note offers to pause it. You can also pause any slipping word here. Paused words leave practice and your due counts,
+            on every skill, until you press <b>Bring back</b>. Their memory is kept.
           </li>
         </ul>
 
@@ -219,6 +223,18 @@ export function DocsPage() {
               <td>Writing</td>
               <td>Guided: type or tap letter tiles, one-letter slips count, accents optional</td>
               <td>Self-check on paper, or strict typing; add your own writing prompts</td>
+            </tr>
+            <tr>
+              <td>How well learners should remember (desired retention)</td>
+              <td>{Math.round(r.memory.retention * 100)}%</td>
+              <td>80% to 97%. Higher brings words back sooner (more reviews, less forgetting)</td>
+            </tr>
+            <tr>
+              <td>Word that keeps slipping (leech)</td>
+              <td>
+                Forgotten {r.memory.leechLapses} times after it was learned, then every {Math.ceil(r.memory.leechLapses / 2)} more
+              </td>
+              <td>4 to 20 misses</td>
             </tr>
           </tbody>
         </table>

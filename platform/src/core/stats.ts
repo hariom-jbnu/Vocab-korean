@@ -138,6 +138,7 @@ export function stageOf(stability: number): MemoryStage {
 
 /** A word that keeps slipping: forgotten after being learned 8+ times (Anki's leech), or missed in half its recent answers. */
 export const LEECH_LAPSES = 8;
-export function isTrouble(t: { answers: number; misses: number; lapses: number }): boolean {
-  return t.lapses >= LEECH_LAPSES || (t.misses >= 2 && t.misses * 2 >= t.answers);
+/** `leechLapses` is the deck's own threshold (a teacher rule, 8 by default). */
+export function isTrouble(t: { answers: number; misses: number; lapses: number }, leechLapses = LEECH_LAPSES): boolean {
+  return t.lapses >= leechLapses || (t.misses >= 2 && t.misses * 2 >= t.answers);
 }

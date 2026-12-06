@@ -18,7 +18,9 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 - **Desired retention** trades workload against forgetting. Higher retention means shorter gaps and more reviews; lower retention means more relearning. Anki's optimizer now minimizes workload per unit of knowledge, and the useful range is roughly 0.80 to 0.95. We expose it per deck (teacher default) with 0.90 as the default. [FSRS: the optimal retention](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-optimal-retention)
 - **Per-learner parameters** need a few hundred reviews before an optimizer beats the defaults. The optimizer exists as a Rust/WASI Node binding (`@open-spaced-repetition/binding`). Planned as a later cycle once review logs exist; review logs are already stored (`attempts`).
 - **ts-fsrs 6** (Oct 2026) moves to FSRS-7 and **requires Node 24**. The platform targets Node 22 (the version on the dev machine and in CI), and FSRS-7 needs a full review history to migrate learned cards. Decision: stay on ts-fsrs 5 (FSRS-6 model) for now and revisit when Node 24 is the baseline. [ts-fsrs changelog](https://github.com/open-spaced-repetition/ts-fsrs)
-- **Leeches**: Anki tags a card as a leech after 8 lapses. We flag (not suspend) at 8 lapses and list leeches on the learner dashboard so they can be fixed with a mnemonic or an edit.
+- **Leeches** ([Anki manual](https://docs.ankiweb.net/leeches.html)): a card failed in review 8 times is tagged a leech and suspended by default; the warning repeats every half threshold (12, 16 …). Advice: edit the card, delete it, or suspend it until interfering words are learned. We warn in practice and let the learner pause the word (all skills), list leeches on the dashboard, and let the teacher change the threshold (4 to 20).
+- **Retention range in the app**: 0.80 to 0.97 per deck. Above 0.97 the workload climbs steeply; below 0.80 learners forget too much to stay motivated.
+- **Optimizer status (cycle 6)**: `@open-spaced-repetition/binding` 0.6 is in public beta, defaults to FSRS-7 and needs Node 24 ([pkgstats](https://www.pkgstats.com/pkg:@open-spaced-repetition/binding)). Deferred until the platform moves to Node 24, together with ts-fsrs 6.
 
 ## 3. Server hardening (Hono on Node)
 
@@ -65,4 +67,6 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-06 | Papa Parse for CSV, fflate for zip, built-in zlib zstd; Node >= 22.15 | Proven parsers for the tricky parts; one dependency fewer than `fzstd` |
 | 2026-12-06 | Imports are previewed, then created through the normal create-deck API | One validation path; nothing half-imported is stored; the mapping step can be shared by every format |
 | 2026-12-06 | Raise the per-deck limit from 500 to 2,000 cards; longer imports split into parts | Matches the built-in 2,000-word deck; the hourly create limit (10) caps one import at 20,000 words |
+| 2026-12-06 | Leeches: warn and offer to pause, per-learner pause table across skills | Silent suspension surprises learners in a teacher's deck; a word is one thing to the learner, not four skills |
+| 2026-12-06 | Desired retention as a deck rule (80–97 %) | The teacher knows the goal (exam cram vs long-term); FSRS supports it directly |
 | 2026-12-06 | Anki audio and images not imported yet | Needs the media index (JSON or zstd+protobuf) and a media quota; text is the core value, TTS covers sound |

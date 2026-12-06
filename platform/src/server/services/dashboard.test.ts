@@ -18,10 +18,21 @@ let dashboard: ReturnType<typeof createDashboardService>;
 async function makeDeck(code: string, title: string, terms: string[]) {
   const s = await c.auth.register({ username: `t_${code.toLowerCase()}`, password: 'secret123' });
   const creator = (await c.stores.creators.getByOwner(s.user.id))!;
-  const deck = await c.stores.decks.create({ creatorId: creator.id, code, title, description: '', targetLang: 'ko', sourceLang: 'en', scriptMeta: { script: 'Hang', direction: 'ltr', readingLabel: 'Romanization' }, ruleOverrides: {}, branding: {}, visibility: 'public' });
+  const deck = await c.stores.decks.create({
+    creatorId: creator.id,
+    code,
+    title,
+    description: '',
+    targetLang: 'ko',
+    sourceLang: 'en',
+    scriptMeta: { script: 'Hang', direction: 'ltr', readingLabel: 'Romanization' },
+    ruleOverrides: {},
+    branding: {},
+    visibility: 'public',
+  });
   const cards = await c.stores.decks.replaceCards(
     deck.id,
-    terms.map((term) => ({ term, meaning: `m-${term}`, examples: [] }))
+    terms.map((term) => ({ term, meaning: `m-${term}`, examples: [] })),
   );
   return { deck, cards };
 }
@@ -142,7 +153,11 @@ describe('dashboard over HTTP', () => {
     expect(((await look.json()) as { totals: { words: number } }).totals.words).toBe(0);
 
     const { deck, cards } = await makeDeck('FDFD', 'Food', ['밥']);
-    const ans = await app.request('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deckId: deck.id, cardId: cards[0].id, skill: 'vocab', grade: 3, outcome: 'right' }) });
+    const ans = await app.request('/api/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deckId: deck.id, cardId: cards[0].id, skill: 'vocab', grade: 3, outcome: 'right' }),
+    });
     const cookie = ans.headers.get('set-cookie')!.split(';')[0];
     const mine = (await (await app.request('/api/me/dashboard?tz=-330', { headers: { Cookie: cookie } })).json()) as { totals: { words: number }; decks: { code: string }[] };
     expect(mine.totals.words).toBe(1);
@@ -164,7 +179,7 @@ describe('answers from the outbox', () => {
     expect(first.duplicate).toBe(false);
     expect(first.state.last_review).toBe('2026-12-06T08:00:00.000Z');
     const again = await progress.recordAnswer(learner, body);
-    expect(again).toEqual({ state: first.state, duplicate: true });
+    expect(again).toEqual({ state: first.state, duplicate: true, leech: false });
     const stats = await c.stores.progress.stats(learner.id, deck.id);
     expect(stats.vocab).toEqual({ studied: 1, answers: 1 });
     // The activity map counts it on the day it was answered.

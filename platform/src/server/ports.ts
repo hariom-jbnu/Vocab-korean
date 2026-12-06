@@ -124,8 +124,23 @@ export interface ProgressStore {
   answersByDay(userId: string, since: Date, dayShift: number): Promise<{ day: string; answers: number; right: number }[]>;
   /** Highest stability (days) per studied card, across skills. */
   bestStability(userId: string): Promise<number[]>;
-  /** Cards with the most misses since `since`, with their lapse counts. */
+  /** Cards with the most misses since `since`, with their lapse counts. Paused cards are left out. */
   trouble(userId: string, since: Date, limit: number): Promise<TroubleRow[]>;
+
+  /* Paused words: out of sessions and due counts until resumed. */
+
+  pause(userId: string, deckId: string, cardId: string, reason: PauseReason, at?: Date): Promise<void>;
+  resume(userId: string, cardId: string): Promise<boolean>;
+  pausedInDeck(userId: string, deckId: string): Promise<string[]>;
+  pausedList(userId: string): Promise<PausedRow[]>;
+}
+
+export type PauseReason = 'leech' | 'manual';
+export interface PausedRow {
+  cardId: string;
+  deckId: string;
+  reason: PauseReason;
+  pausedAt: string;
 }
 
 export type { LearnerSettings } from '../core/dashboard';
@@ -219,7 +234,14 @@ export interface AuthService {
 
 export interface ModerationService {
   /** Report a deck or card. Enough open reports flag it automatically. */
-  report(input: { targetType: ReportTarget; targetId: string; reason: Report['reason']; note?: string; reporterId?: string; reporterKey: string }): Promise<{ report: Report; status: ModerationStatus }>;
+  report(input: {
+    targetType: ReportTarget;
+    targetId: string;
+    reason: Report['reason'];
+    note?: string;
+    reporterId?: string;
+    reporterKey: string;
+  }): Promise<{ report: Report; status: ModerationStatus }>;
   setStatus(targetType: ReportTarget, targetId: string, status: ModerationStatus): Promise<void>;
   queue(): Promise<Array<Report & { targetTitle: string; deckCode?: string; targetStatus: ModerationStatus }>>;
 }

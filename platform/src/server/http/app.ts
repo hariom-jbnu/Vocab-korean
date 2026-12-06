@@ -310,13 +310,31 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const user = await userOrGuest(ctx);
     const skill = ctx.req.query('skill') as SkillMode;
     if (!SKILL_MODES.includes(skill)) return ctx.json({ error: 'Unknown skill.' }, 400);
-    return ctx.json({ progress: await c.progress.load(user, ctx.req.param('deckId'), skill), stats: await c.progress.stats(user, ctx.req.param('deckId')) });
+    const deckId = ctx.req.param('deckId');
+    return ctx.json({ progress: await c.progress.load(user, deckId, skill), stats: await c.progress.stats(user, deckId), paused: await c.progress.paused(user, deckId) });
   });
 
   app.post('/api/progress', async (ctx) => {
     const user = await userOrGuest(ctx);
-    const { state, duplicate } = await c.progress.recordAnswer(user, await ctx.req.json().catch(() => ({})));
-    return ctx.json({ state, duplicate });
+    const { state, duplicate, leech } = await c.progress.recordAnswer(user, await ctx.req.json().catch(() => ({})));
+    return ctx.json({ state, duplicate, leech });
+  });
+
+  /* Paused words: a learner takes a word out of practice (usually one that keeps slipping) and brings it back later. */
+
+  app.get('/api/me/paused', async (ctx) => {
+    const user = ctx.get('user');
+    return ctx.json({ words: user ? await c.progress.pausedWords(user) : [] });
+  });
+
+  app.post('/api/me/paused', async (ctx) => {
+    await c.progress.pause(await userOrGuest(ctx), await ctx.req.json().catch(() => ({})));
+    return ctx.json({ ok: true });
+  });
+
+  app.delete('/api/me/paused/:cardId', async (ctx) => {
+    const user = ctx.get('user');
+    return ctx.json({ ok: true, resumed: user ? await c.progress.resume(user, ctx.req.param('cardId')) : false });
   });
 
   app.post('/api/reports', async (ctx) => {

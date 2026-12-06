@@ -3,7 +3,7 @@
  * object that satisfies one interface from ports.ts.
  */
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Card, Creator, Deck, Report, SkillMode } from '../../../core/types';
 import { SKILL_MODES } from '../../../core/types';
 import type { CreatorStore, DeckStore, LearnerSettings, MaintenanceStore, ProgressStore, RateLimiter, ReportStore, SettingsStore, StoredUser, UserStore } from '../../ports';
@@ -88,7 +88,13 @@ export function sqliteDeckStore(db: Db): DeckStore {
       const conds = [eq(t.decks.creatorId, creatorId)];
       if (opts.visibility) conds.push(eq(t.decks.visibility, opts.visibility));
       if (!opts.includeHidden) conds.push(ne(t.decks.moderationStatus, 'hidden'));
-      return db.select().from(t.decks).where(and(...conds)).orderBy(asc(t.decks.createdAt)).all().map(toDeck);
+      return db
+        .select()
+        .from(t.decks)
+        .where(and(...conds))
+        .orderBy(asc(t.decks.createdAt))
+        .all()
+        .map(toDeck);
     },
     async update(id, patch) {
       const set: Partial<typeof t.decks.$inferInsert> = { ...patch, updatedAt: now() };
@@ -102,14 +108,27 @@ export function sqliteDeckStore(db: Db): DeckStore {
     async listCards(deckId, opts = {}) {
       const conds = [eq(t.cards.deckId, deckId)];
       if (!opts.includeHidden) conds.push(ne(t.cards.moderationStatus, 'hidden'));
-      return db.select().from(t.cards).where(and(...conds)).orderBy(asc(t.cards.position)).all().map(toCard);
+      return db
+        .select()
+        .from(t.cards)
+        .where(and(...conds))
+        .orderBy(asc(t.cards.position))
+        .all()
+        .map(toCard);
     },
     async getCard(id) {
       const r = db.select().from(t.cards).where(eq(t.cards.id, id)).get();
       return r ? toCard(r) : null;
     },
     async replaceCards(deckId, input) {
-      const existing = new Map(db.select().from(t.cards).where(eq(t.cards.deckId, deckId)).all().map((c) => [c.id, c]));
+      const existing = new Map(
+        db
+          .select()
+          .from(t.cards)
+          .where(eq(t.cards.deckId, deckId))
+          .all()
+          .map((c) => [c.id, c]),
+      );
       db.transaction((tx) => {
         const keep = new Set<string>();
         input.forEach((c, position) => {
@@ -144,7 +163,13 @@ export function sqliteDeckStore(db: Db): DeckStore {
       db.update(t.cards).set({ moderationStatus: status }).where(eq(t.cards.id, id)).run();
     },
     async countCards(deckId) {
-      return db.select({ n: count() }).from(t.cards).where(and(eq(t.cards.deckId, deckId), ne(t.cards.moderationStatus, 'hidden'))).get()?.n ?? 0;
+      return (
+        db
+          .select({ n: count() })
+          .from(t.cards)
+          .where(and(eq(t.cards.deckId, deckId), ne(t.cards.moderationStatus, 'hidden')))
+          .get()?.n ?? 0
+      );
     },
   };
 }
@@ -156,7 +181,15 @@ const toCreator = (r: typeof t.creators.$inferSelect): Creator => ({ ...r });
 export function sqliteCreatorStore(db: Db): CreatorStore {
   return {
     async create(input) {
-      const row = { id: randomUUID(), slug: input.slug, displayName: input.displayName, ownerUserId: input.ownerUserId, branding: input.branding ?? {}, moderationStatus: 'active' as const, createdAt: now() };
+      const row = {
+        id: randomUUID(),
+        slug: input.slug,
+        displayName: input.displayName,
+        ownerUserId: input.ownerUserId,
+        branding: input.branding ?? {},
+        moderationStatus: 'active' as const,
+        createdAt: now(),
+      };
       db.insert(t.creators).values(row).run();
       return toCreator(row);
     },
@@ -198,7 +231,15 @@ function toUser(r: typeof t.users.$inferSelect): StoredUser {
 export function sqliteUserStore(db: Db): UserStore {
   return {
     async create(input) {
-      const row = { id: randomUUID(), createdAt: now(), ...input, username: input.username ?? null, email: input.email ?? null, passwordHash: input.passwordHash ?? null, googleSub: input.googleSub ?? null };
+      const row = {
+        id: randomUUID(),
+        createdAt: now(),
+        ...input,
+        username: input.username ?? null,
+        email: input.email ?? null,
+        passwordHash: input.passwordHash ?? null,
+        googleSub: input.googleSub ?? null,
+      };
       db.insert(t.users).values(row).run();
       return toUser(row);
     },
@@ -232,26 +273,47 @@ export function sqliteUserStore(db: Db): UserStore {
       if (from === into) return;
       db.transaction((tx) => {
         // Keep the account's own progress where both studied the same card.
-        const theirs = new Set(tx.select().from(t.progress).where(eq(t.progress.userId, into)).all().map((p) => `${p.cardId}|${p.skill}`));
+        const theirs = new Set(
+          tx
+            .select()
+            .from(t.progress)
+            .where(eq(t.progress.userId, into))
+            .all()
+            .map((p) => `${p.cardId}|${p.skill}`),
+        );
         for (const p of tx.select().from(t.progress).where(eq(t.progress.userId, from)).all()) {
           if (theirs.has(`${p.cardId}|${p.skill}`)) continue;
-          tx.insert(t.progress).values({ ...p, userId: into }).run();
+          tx.insert(t.progress)
+            .values({ ...p, userId: into })
+            .run();
         }
         tx.delete(t.progress).where(eq(t.progress.userId, from)).run();
         tx.update(t.attempts).set({ userId: into }).where(eq(t.attempts.userId, from)).run();
+        for (const p of tx.select().from(t.pausedCards).where(eq(t.pausedCards.userId, from)).all()) {
+          tx.insert(t.pausedCards)
+            .values({ ...p, userId: into })
+            .onConflictDoNothing()
+            .run();
+        }
+        tx.delete(t.pausedCards).where(eq(t.pausedCards.userId, from)).run();
         tx.update(t.reports).set({ reporterId: into }).where(eq(t.reports.reporterId, from)).run();
         // The account keeps its own settings; a guest's settings move only if the account has none.
         if (!tx.select().from(t.learnerSettings).where(eq(t.learnerSettings.userId, into)).get()) {
           tx.update(t.learnerSettings).set({ userId: into }).where(eq(t.learnerSettings.userId, from)).run();
         }
         tx.delete(t.sessions).where(eq(t.sessions.userId, from)).run();
-        tx.delete(t.users).where(and(eq(t.users.id, from), eq(t.users.kind, 'guest'))).run();
+        tx.delete(t.users)
+          .where(and(eq(t.users.id, from), eq(t.users.kind, 'guest')))
+          .run();
       });
     },
   };
 }
 
 /* ---------------- Progress ---------------- */
+
+/** True for a progress row whose word the learner paused. */
+const pausedRow = sql`exists (select 1 from paused_cards pc where pc.user_id = ${t.progress.userId} and pc.card_id = ${t.progress.cardId})`;
 
 export function sqliteProgressStore(db: Db): ProgressStore {
   return {
@@ -333,8 +395,8 @@ export function sqliteProgressStore(db: Db): ProgressStore {
           deckId: t.progress.deckId,
           skill: t.progress.skill,
           studied: count(),
-          dueNow: sql<number>`sum(case when ${t.progress.due} <= ${at.toISOString()} then 1 else 0 end)`,
-          dueToday: sql<number>`sum(case when ${t.progress.due} < ${endOfToday.toISOString()} then 1 else 0 end)`,
+          dueNow: sql<number>`sum(case when ${t.progress.due} <= ${at.toISOString()} and not ${pausedRow} then 1 else 0 end)`,
+          dueToday: sql<number>`sum(case when ${t.progress.due} < ${endOfToday.toISOString()} and not ${pausedRow} then 1 else 0 end)`,
           lastStudiedAt: sql<string>`max(${t.progress.updatedAt})`,
         })
         .from(t.progress)
@@ -348,7 +410,7 @@ export function sqliteProgressStore(db: Db): ProgressStore {
       return db
         .select({ day, count: count() })
         .from(t.progress)
-        .where(and(eq(t.progress.userId, userId), lt(t.progress.due, until.toISOString())))
+        .where(and(eq(t.progress.userId, userId), lt(t.progress.due, until.toISOString()), sql`not ${pausedRow}`))
         .groupBy(day)
         .all();
     },
@@ -380,12 +442,47 @@ export function sqliteProgressStore(db: Db): ProgressStore {
       return db
         .select({ cardId: t.attempts.cardId, deckId: t.attempts.deckId, answers: count(), misses, lapses })
         .from(t.attempts)
-        .where(and(eq(t.attempts.userId, userId), gte(t.attempts.createdAt, since.toISOString())))
+        .where(
+          and(
+            eq(t.attempts.userId, userId),
+            gte(t.attempts.createdAt, since.toISOString()),
+            sql`not exists (select 1 from paused_cards pc where pc.user_id = ${t.attempts.userId} and pc.card_id = ${t.attempts.cardId})`,
+          ),
+        )
         .groupBy(t.attempts.cardId, t.attempts.deckId)
         .having(sql`${misses} >= 2`)
         .orderBy(sql`${misses} desc`, sql`count(*) asc`)
         .limit(limit)
         .all();
+    },
+
+    async pause(userId, deckId, cardId, reason, at = new Date()) {
+      db.insert(t.pausedCards).values({ userId, deckId, cardId, reason, pausedAt: at.toISOString() }).onConflictDoNothing().run();
+    },
+    async resume(userId, cardId) {
+      return (
+        db
+          .delete(t.pausedCards)
+          .where(and(eq(t.pausedCards.userId, userId), eq(t.pausedCards.cardId, cardId)))
+          .run().changes > 0
+      );
+    },
+    async pausedInDeck(userId, deckId) {
+      return db
+        .select({ cardId: t.pausedCards.cardId })
+        .from(t.pausedCards)
+        .where(and(eq(t.pausedCards.userId, userId), eq(t.pausedCards.deckId, deckId)))
+        .all()
+        .map((r) => r.cardId);
+    },
+    async pausedList(userId) {
+      return db
+        .select()
+        .from(t.pausedCards)
+        .where(eq(t.pausedCards.userId, userId))
+        .orderBy(desc(t.pausedCards.pausedAt))
+        .all()
+        .map(({ userId: _u, ...r }) => r);
     },
   };
 }
@@ -456,7 +553,9 @@ export function sqliteRateLimiter(db: Db, clock: () => number = Date.now): RateL
       const at = clock();
       const since = at - windowMs;
       return db.transaction((tx) => {
-        tx.delete(t.rateEvents).where(and(eq(t.rateEvents.key, key), lt(t.rateEvents.at, since))).run();
+        tx.delete(t.rateEvents)
+          .where(and(eq(t.rateEvents.key, key), lt(t.rateEvents.at, since)))
+          .run();
         const recent = tx
           .select({ at: t.rateEvents.at })
           .from(t.rateEvents)

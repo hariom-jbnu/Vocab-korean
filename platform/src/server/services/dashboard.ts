@@ -2,8 +2,9 @@
  * "My learning": everything a learner needs to decide what to do today,
  * across every deck they studied. Works for guests too.
  */
+import { resolveRules } from '../../core/rules';
 import { z } from 'zod';
-import { bucketForecast, computeStreak, dayShiftMinutes, endOfStudyDay, isTrouble, LEECH_LAPSES, MEMORY_STAGES, stageOf, studyDayKey, type MemoryStage } from '../../core/stats';
+import { bucketForecast, computeStreak, dayShiftMinutes, endOfStudyDay, isTrouble, MEMORY_STAGES, stageOf, studyDayKey, type MemoryStage } from '../../core/stats';
 import { SKILL_MODES, type User } from '../../core/types';
 import type { Dashboard, DashboardDeck } from '../../core/dashboard';
 
@@ -29,7 +30,10 @@ export const emptyDashboard = (today: string, settings: LearnerSettings): Dashbo
   trouble: [],
 });
 
-export const settingsSchema = z.object({ dailyGoal: z.number().int().min(5).max(1000) }).partial().strict();
+export const settingsSchema = z
+  .object({ dailyGoal: z.number().int().min(5).max(1000) })
+  .partial()
+  .strict();
 
 export function createDashboardService(deps: { decks: DeckStore; progress: ProgressStore; settings: SettingsStore; clock?: () => Date }) {
   const { decks, progress, settings, clock = () => new Date() } = deps;
@@ -82,10 +86,21 @@ export function createDashboardService(deps: { decks: DeckStore; progress: Progr
 
       const trouble: Dashboard['trouble'] = [];
       for (const t of troubleRows) {
-        if (!isTrouble(t)) continue;
         const [card, deck] = await Promise.all([decks.getCard(t.cardId), decks.getById(t.deckId)]);
         if (!card || !deck || card.moderationStatus === 'hidden' || deck.moderationStatus === 'hidden') continue;
-        trouble.push({ cardId: t.cardId, deckCode: deck.code, term: card.term, meaning: card.meaning, answers: t.answers, misses: t.misses, lapses: t.lapses, leech: t.lapses >= LEECH_LAPSES });
+        const { leechLapses } = resolveRules(deck.ruleOverrides).memory;
+        if (!isTrouble(t, leechLapses)) continue;
+        trouble.push({
+          cardId: t.cardId,
+          deckId: deck.id,
+          deckCode: deck.code,
+          term: card.term,
+          meaning: card.meaning,
+          answers: t.answers,
+          misses: t.misses,
+          lapses: t.lapses,
+          leech: t.lapses >= leechLapses,
+        });
         if (trouble.length >= 10) break;
       }
 

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { addDays, MEMORY_STAGES, STAGE_LIMITS, type MemoryStage } from '../../core/stats';
 import type { SkillMode } from '../../core/types';
-import { api, type DashboardData, type DashboardDeck } from '../api';
+import { api, type DashboardData, type DashboardDeck, type PausedWord } from '../api';
 import { ErrorNote, Spinner } from '../components/ui';
 import { MODE_INFO } from './Deck';
 
@@ -10,11 +10,33 @@ import { MODE_INFO } from './Deck';
 export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paused, setPaused] = useState<PausedWord[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const load = () => api.dashboard().then(setData, (e: Error) => setError(e.message));
+  const load = () =>
+    Promise.all([api.dashboard(), api.pausedWords().catch(() => ({ words: [] as PausedWord[] }))]).then(
+      ([d, p]) => {
+        setData(d);
+        setPaused(p.words);
+      },
+      (e: Error) => setError(e.message),
+    );
   useEffect(() => {
     void load();
   }, []);
+
+  /** Pause or resume a word, then refresh due counts and both lists. */
+  async function toggle(cardId: string, action: () => Promise<unknown>) {
+    setBusy(cardId);
+    try {
+      await action();
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Spinner />;
@@ -75,7 +97,9 @@ export function DashboardPage() {
           <h2 id="trouble-h" className="text-lg font-semibold">
             Words that keep slipping
           </h2>
-          <p className="text-sm text-slate-500">Missed in half their answers lately, or forgotten many times after being learned. Try saying them in a sentence of your own.</p>
+          <p className="text-sm text-slate-500">
+            Missed in half their answers lately, or forgotten many times after being learned. Try saying them in a sentence of your own, or pause one until the words around it settle.
+          </p>
           <ul className="mt-3 divide-y divide-slate-100">
             {data.trouble.map((t) => (
               <li key={t.cardId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
@@ -88,6 +112,39 @@ export function DashboardPage() {
                 <Link to={`/p/${t.deckCode}`} className="font-mono text-sm text-brand underline">
                   {t.deckCode}
                 </Link>
+                <button
+                  className="text-sm underline"
+                  disabled={busy === t.cardId}
+                  onClick={() => toggle(t.cardId, () => api.pauseWord({ deckId: t.deckId, cardId: t.cardId, reason: t.leech ? 'leech' : 'manual' }))}
+                >
+                  Pause
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {paused.length > 0 && (
+        <section aria-labelledby="paused-h" className="card">
+          <h2 id="paused-h" className="text-lg font-semibold">
+            Paused words
+          </h2>
+          <p className="text-sm text-slate-500">These stay out of practice and of your due counts. Bring one back when you are ready.</p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {paused.map((w) => (
+              <li key={w.cardId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <b className="text-lg">{w.term}</b>
+                <span className="text-slate-600">{w.meaning}</span>
+                <span className="ml-auto text-sm text-slate-500">
+                  {w.reason === 'leech' ? 'kept slipping' : 'paused'} · {new Date(w.pausedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                </span>
+                <Link to={`/p/${w.deckCode}`} className="font-mono text-sm text-brand underline" title={w.deckTitle}>
+                  {w.deckCode}
+                </Link>
+                <button className="text-sm font-medium underline" disabled={busy === w.cardId} onClick={() => toggle(w.cardId, () => api.resumeWord(w.cardId))}>
+                  Bring back
+                </button>
               </li>
             ))}
           </ul>

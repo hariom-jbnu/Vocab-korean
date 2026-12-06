@@ -274,6 +274,31 @@ function RulesTab({ deck, initial, onSaved }: { deck: Deck; initial: DeckRules; 
         />
       </section>
 
+      <section className="card divide-y divide-slate-100">
+        <h3 className="pb-2 font-semibold">Memory</h3>
+        <NumberRule
+          label="How well learners should remember"
+          hint="The chance a word is still remembered when it comes back. 90% suits most learners; higher means more reviews, lower means more forgetting."
+          step={1}
+          min={80}
+          max={97}
+          value={Math.round(rules.memory.retention * 100)}
+          changed={ch('memory.retention')}
+          onChange={(v) => set((r) => ((r.memory.retention = Math.round(v) / 100), r))}
+          suffix="%"
+        />
+        <NumberRule
+          label="Misses before a word counts as slipping"
+          hint="Times forgotten after it was learned. Learners can then pause it; the warning repeats every half as many misses."
+          step={1}
+          min={4}
+          max={20}
+          value={rules.memory.leechLapses}
+          changed={ch('memory.leechLapses')}
+          onChange={(v) => set((r) => ((r.memory.leechLapses = v), r))}
+        />
+      </section>
+
       <ErrorNote error={error} />
       <div className="sticky bottom-3 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
         <button className="btn-primary" onClick={save}>

@@ -4,8 +4,10 @@
  */
 import { z } from 'zod';
 import { capRecognition } from '../../core/quiz';
-import { review, type Grade, type SrsState } from '../../core/srs';
+import { resolveRules } from '../../core/rules';
+import { becomesLeech, review, type Grade, type SrsState } from '../../core/srs';
 import { SKILL_MODES, type SkillMode, type User } from '../../core/types';
+import type { PausedWord } from '../../core/dashboard';
 import type { DeckStore, ProgressStore } from '../ports';
 import { DeckError, parseOrThrow } from './decks';
 
@@ -25,6 +27,10 @@ export const answerSchema = z.object({
   at: z.iso.datetime({ offset: true }).optional(),
 });
 
+export const pauseSchema = z.object({ deckId: z.string(), cardId: z.string(), reason: z.enum(['leech', 'manual']).default('manual') });
+
+export type { PausedWord };
+
 /** How far back a queued answer may be dated; older ones count as answered now. */
 export const MAX_ANSWER_AGE_MS = 30 * 86_400_000;
 
@@ -40,23 +46,27 @@ export function createProgressService(deps: { decks: DeckStore; progress: Progre
   const { decks, progress, clock = () => new Date() } = deps;
 
   /** Apply one answer. Sending the same clientId again changes nothing and says `duplicate`. */
-  async function recordAnswer(user: User, input: unknown): Promise<{ state: SrsState; duplicate: boolean }> {
+  async function recordAnswer(user: User, input: unknown): Promise<{ state: SrsState; duplicate: boolean; leech: boolean }> {
     const a = parseOrThrow(answerSchema, input);
     const card = await decks.getCard(a.cardId);
     if (!card || card.deckId !== a.deckId) throw new DeckError('Card not found.', 404);
+    // The deck's teacher sets how well words should be remembered and when a word counts as a leech.
+    const { memory } = resolveRules((await decks.getById(a.deckId))?.ruleOverrides);
     const answeredAt = answerTime(a.at, clock());
+    let leech = false;
     const result = await progress.applyAnswer(
       { userId: user.id, deckId: a.deckId, cardId: a.cardId, skill: a.skill, outcome: a.outcome, grade: a.grade, ms: a.ms, at: answeredAt, clientId: a.clientId },
       (prev) => {
         // An answer that arrives late must not go back in time past a newer review of the same card.
         const last = prev?.last_review ? Date.parse(prev.last_review) : -Infinity;
         const t = last > answeredAt.getTime() ? new Date(last) : answeredAt;
+        leech = becomesLeech(prev ?? undefined, a.grade as Grade, memory.leechLapses);
         // Only producing the word (writing) earns gaps over a week.
-        return capRecognition(review(prev ?? undefined, a.grade as Grade, t), a.skill === 'writing', t);
+        return capRecognition(review(prev ?? undefined, a.grade as Grade, t, memory.retention), a.skill === 'writing', t);
       },
     );
     if (!result.state) throw new DeckError('Card not found.', 404);
-    return { state: result.state, duplicate: result.duplicate };
+    return { state: result.state, duplicate: result.duplicate, leech: leech && !result.duplicate };
   }
 
   return {
@@ -72,6 +82,34 @@ export function createProgressService(deps: { decks: DeckStore; progress: Progre
     },
 
     stats: (user: User, deckId: string) => progress.stats(user.id, deckId),
+
+    /** Words this learner paused in a deck; practice leaves them out. */
+    paused: (user: User, deckId: string) => progress.pausedInDeck(user.id, deckId),
+
+    async pause(user: User, input: unknown): Promise<void> {
+      const p = parseOrThrow(pauseSchema, input);
+      const card = await decks.getCard(p.cardId);
+      if (!card || card.deckId !== p.deckId) throw new DeckError('Card not found.', 404);
+      await progress.pause(user.id, p.deckId, p.cardId, p.reason, clock());
+    },
+
+    /** Bring a paused word back. Resuming a word that is not paused is fine. */
+    async resume(user: User, cardId: string): Promise<boolean> {
+      return progress.resume(user.id, cardId);
+    },
+
+    async pausedWords(user: User): Promise<PausedWord[]> {
+      const out: PausedWord[] = [];
+      const deckCache = new Map<string, Awaited<ReturnType<DeckStore['getById']>>>();
+      for (const r of await progress.pausedList(user.id)) {
+        const card = await decks.getCard(r.cardId);
+        if (!deckCache.has(r.deckId)) deckCache.set(r.deckId, await decks.getById(r.deckId));
+        const deck = deckCache.get(r.deckId);
+        if (!card || !deck) continue;
+        out.push({ ...r, term: card.term, meaning: card.meaning, deckTitle: deck.title, deckCode: deck.code });
+      }
+      return out;
+    },
   };
 }
 

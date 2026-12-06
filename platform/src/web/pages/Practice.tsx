@@ -4,7 +4,7 @@ import { enabledModes } from '../../core/rules';
 import { getScriptAdapter } from '../../core/script';
 import { answer, currentStep, markMet, MAX_MISSES, nextStep, pickSessionCards, startSession, summarize, type SessionState } from '../../core/session';
 import type { Outcome } from '../../core/quiz';
-import type { Grade, SrsState } from '../../core/srs';
+import { becomesLeech, type Grade, type SrsState } from '../../core/srs';
 import { SKILL_MODES, type PracticeDeck, type SkillMode } from '../../core/types';
 import { api } from '../api';
 import { sendAnswer, useOutbox, answerOutbox } from '../outbox';
@@ -43,15 +43,26 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
   const [studied, setStudied] = useState<Set<string>>(new Set());
   const outbox = useOutbox();
   const recent = useRef(new Map<string, string[][]>());
+  /** Memory states as loaded when the session started, to spot a word turning into a leech. */
+  const loaded = useRef(new Map<string, SrsState>());
+  const [leech, setLeech] = useState<{ cardId: string; lapses: number } | null>(null);
 
   useEffect(() => {
     api
       .progress(deck.id, mode)
-      .catch(() => ({ progress: {} as Record<string, SrsState> }))
-      .then(({ progress }) => {
+      .catch(() => ({ progress: {} as Record<string, SrsState>, paused: [] as string[] }))
+      .then(({ progress, paused }) => {
         const map = new Map(Object.entries(progress));
+        loaded.current = map;
         setStudied(new Set(map.keys()));
-        const ids = pickSessionCards(cards, map, rules.wordsPerSession, new Date());
+        // Words the learner paused stay out until they bring them back.
+        const skip = new Set(paused);
+        const ids = pickSessionCards(
+          cards.filter((c) => !skip.has(c.id)),
+          map,
+          rules.wordsPerSession,
+          new Date(),
+        );
         setSession(startSession(ids, map, rules, mode));
       });
   }, []);
@@ -69,6 +80,9 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
     setSession(r.state);
     if (r.firstAnswer) {
       setStudied((s) => new Set(s).add(cardId));
+      // Only the first answer in a session can be a new lapse: after a miss the word is relearning.
+      const prev = loaded.current.get(cardId);
+      if (becomesLeech(prev, grade, rules.memory.leechLapses)) setLeech({ cardId, lapses: prev!.lapses + 1 });
       // Saved in this browser first, then sent; nothing is lost if the connection drops.
       sendAnswer({ deckId: deck.id, cardId, skill: mode, grade, outcome, ms });
     }
@@ -98,6 +112,7 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
         <div className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">Quick drill: one more try at the words you missed ({session.queue.length} left).</div>
       )}
       <SyncNote state={outbox} />
+      {leech && byId.get(leech.cardId) && <LeechNote deckId={deck.id} lang={deck.targetLang} term={byId.get(leech.cardId)!.term} {...leech} onClose={() => setLeech(null)} />}
 
       <div className="card min-h-80">
         {step.kind === 'done' ? (
@@ -119,6 +134,46 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
           />
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** A word missed again and again after it was learned: offer to pause it, as Anki does with leeches. */
+function LeechNote({ deckId, cardId, term, lapses, lang, onClose }: { deckId: string; cardId: string; term: string; lapses: number; lang: string; onClose: () => void }) {
+  const [state, setState] = useState<'ask' | 'busy' | 'paused' | 'failed'>('ask');
+  async function pause() {
+    setState('busy');
+    try {
+      await api.pauseWord({ deckId, cardId, reason: 'leech' });
+      setState('paused');
+    } catch {
+      setState('failed');
+    }
+  }
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+      {state === 'paused' ? (
+        <span className="flex-1">
+          Paused <b lang={lang}>{term}</b>. It stays out of practice until you bring it back from{' '}
+          <Link to="/me" className="underline">
+            My learning
+          </Link>
+          .
+        </span>
+      ) : (
+        <span className="flex-1">
+          <b lang={lang}>{term}</b> keeps slipping: forgotten {lapses} times after you learned it. Pause it for now, and maybe come back after the words around it settle?
+          {state === 'failed' && <span className="block text-red-800">Could not pause it right now. Try again when you are online.</span>}
+        </span>
+      )}
+      {state !== 'paused' && (
+        <button className="font-medium underline" onClick={pause} disabled={state === 'busy'}>
+          Pause this word
+        </button>
+      )}
+      <button className="underline" onClick={onClose}>
+        {state === 'paused' ? 'Close' : 'Keep practicing it'}
+      </button>
     </div>
   );
 }

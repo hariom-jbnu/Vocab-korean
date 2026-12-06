@@ -29,6 +29,17 @@ export interface Dashboard {
   forecast: { day: string; count: number }[];
   activity: { day: string; answers: number; right: number }[];
   stages: Record<MemoryStage, number>;
-  trouble: { cardId: string; deckCode: string; term: string; meaning: string; answers: number; misses: number; lapses: number; leech: boolean }[];
+  trouble: { cardId: string; deckId: string; deckCode: string; term: string; meaning: string; answers: number; misses: number; lapses: number; leech: boolean }[];
 }
 
+/** A word the learner paused, with what they need to recognise it. */
+export interface PausedWord {
+  cardId: string;
+  deckId: string;
+  reason: 'leech' | 'manual';
+  pausedAt: string;
+  term: string;
+  meaning: string;
+  deckTitle: string;
+  deckCode: string;
+}

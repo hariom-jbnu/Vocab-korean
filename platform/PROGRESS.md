@@ -25,13 +25,30 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 4 | Offline answer outbox with idempotency keys and retry | done |
 | 5 | Import CSV/TSV and Anki `.apkg`; export CSV | done |
 | 5b | Import Anki audio (media index, quota) | planned |
-| 6 | FSRS: per-deck desired retention, leech flag, optional per-learner optimizer | in progress |
-| 7 | OpenAPI spec + API reference page | planned |
+| 6 | FSRS: per-deck desired retention, leech warning, paused words | done |
+| 6b | Per-learner FSRS optimizer (needs `@open-spaced-repetition/binding`, Node 24) | planned |
+| 7 | OpenAPI spec + API reference page | in progress |
 | 8 | Playwright end-to-end tests in CI | planned |
 | 9 | Docker image + compose, backup/restore docs | planned |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 6: per-deck memory target, leeches and paused words (done)
+
+**Changed**
+- Deck rules gained `memory.retention` (desired retention, 80 to 97 %, default 90 %) and `memory.leechLapses` (4 to 20, default 8). Answers are scheduled with the deck's retention; a teacher sets it under Rules → Memory.
+- `core/srs.ts`: `becomesLeech` / `leechWarningAt` follow Anki: only forgetting a word that was in review is a lapse; the warning comes at the threshold and again every half threshold (8, 12, 16 …).
+- `POST /api/progress` answers `leech: true` when that answer made the word a leech (never for a repeated outbox send).
+- Paused words: new `paused_cards` table (migration `0003_paused_cards.sql`, cascades with the user and the card, follows a guest into their account). `GET/POST /api/me/paused`, `DELETE /api/me/paused/:cardId`. Paused words leave practice sessions (`GET /api/progress/:deckId` returns `paused`), due counts, the forecast and the trouble list on every skill; their memory is kept.
+- Practice: an amber note when a word turns into a leech, with "Pause this word" / "Keep practicing it" (works offline-friendly: it says so if pausing fails). My learning: "Pause" on each slipping word and a "Paused words" list with "Bring back". The trouble list uses each deck's own leech threshold.
+- Manual: memory rules in the rules table; paused words under My learning.
+
+**Tested**
+- 161 tests (9 new): rule defaults and clamping, retention ordering (97 % < 90 % < 80 % gap), deck retention used when saving, leech warning schedule, only review lapses count, one warning per answer (not on a resend, not while relearning), paused words out of due/forecast/trouble and back after resume, cross-deck refusal, guest merge, card deletion cascade, HTTP routes (guest can pause; resume needs the Origin check like every write).
+- Headless Chromium on the production build: made every KR24 word an often-forgotten due word, answered "I don't know": the note named the word and its 8 lapses; paused it; My learning listed it under Paused words; Bring back emptied the list. Rules → Memory: set 95 %, saved, the deck stored `{ memory: { retention: 0.95 } }`. No page errors.
+
+**Next**: cycle 7, OpenAPI spec and an API reference page.
 
 ### Cycle 5: import CSV, TSV and Anki decks; export CSV (done)
 

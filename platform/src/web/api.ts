@@ -30,6 +30,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 }
 
 export type StudioDeck = Deck & { cardCount: number };
+import type { PausedWord } from '../core/dashboard';
+export type { PausedWord };
 export type CreatorPageData = {
   creator: { slug: string; displayName: string; branding: Branding };
   decks: { code: string; title: string; description: string; targetLang: string; sourceLang: string; moderationStatus: ModerationStatus; cardCount: number }[];
@@ -57,7 +59,11 @@ export const api = {
   deckByCode: (code: string) => call<PracticeDeck>('GET', `/api/decks/code/${encodeURIComponent(code)}`),
   creatorPage: (slug: string) => call<CreatorPageData>('GET', `/api/creators/${encodeURIComponent(slug)}`),
   progress: (deckId: string, skill: SkillMode) =>
-    call<{ progress: Record<string, SrsState>; stats: Record<SkillMode, { studied: number; answers: number }> }>('GET', `/api/progress/${deckId}?skill=${skill}`),
+    call<{ progress: Record<string, SrsState>; stats: Record<SkillMode, { studied: number; answers: number }>; paused: string[] }>('GET', `/api/progress/${deckId}?skill=${skill}`),
+  /** Take a word out of practice (all skills) until it is resumed. */
+  pauseWord: (b: { deckId: string; cardId: string; reason?: 'leech' | 'manual' }) => call<{ ok: true }>('POST', '/api/me/paused', b),
+  resumeWord: (cardId: string) => call<{ ok: true; resumed: boolean }>('DELETE', `/api/me/paused/${cardId}`),
+  pausedWords: () => call<{ words: PausedWord[] }>('GET', '/api/me/paused'),
   answer: (b: { deckId: string; cardId: string; skill: SkillMode; grade: number; outcome: string; ms?: number }) => call<{ state: SrsState }>('POST', '/api/progress', b),
   report: (b: { targetType: 'deck' | 'card'; targetId: string; reason: ReportReason; note?: string }) => call<{ ok: true; status: ModerationStatus }>('POST', '/api/reports', b),
 
