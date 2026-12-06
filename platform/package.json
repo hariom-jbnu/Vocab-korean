@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Local-first, multi-creator, multi-language vocabulary and skills practice platform.",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.15"
   },
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
@@ -28,7 +28,9 @@
     "@hono/node-server": "^1.19.19",
     "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.3",
     "hono": "^4.13.19",
+    "papaparse": "^5.7.1",
     "pino": "^10.4.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
@@ -40,6 +42,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.20.5",
+    "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",

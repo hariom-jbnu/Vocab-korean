@@ -56,7 +56,9 @@ export function EditDeckPage() {
       </div>
       {deck.moderationStatus !== 'active' && (
         <div className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          {deck.moderationStatus === 'hidden' ? 'This deck is hidden after reports. Learners cannot open it until an admin restores it.' : 'This deck got several reports and is under review. Learners can still use it.'}
+          {deck.moderationStatus === 'hidden'
+            ? 'This deck is hidden after reports. Learners cannot open it until an admin restores it.'
+            : 'This deck got several reports and is under review. Learners can still use it.'}
         </div>
       )}
       <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-sm">
@@ -154,7 +156,15 @@ function RulesTab({ deck, initial, onSaved }: { deck: Deck; initial: DeckRules; 
       <section className="card divide-y divide-slate-100">
         <h3 className="pb-2 font-semibold">Session</h3>
         <NumberRule label="Words per session" min={3} max={50} value={rules.wordsPerSession} changed={ch('wordsPerSession')} onChange={(v) => set((r) => ((r.wordsPerSession = v), r))} />
-        <NumberRule label="Right answers each word needs" hint="Target repetitions in one session." min={1} max={5} value={rules.targetReps} changed={ch('targetReps')} onChange={(v) => set((r) => ((r.targetReps = v), r))} />
+        <NumberRule
+          label="Right answers each word needs"
+          hint="Target repetitions in one session."
+          min={1}
+          max={5}
+          value={rules.targetReps}
+          changed={ch('targetReps')}
+          onChange={(v) => set((r) => ((r.targetReps = v), r))}
+        />
         <Choice
           label="How questions start"
           hint="Recall first: learners think of the meaning before they see options. Harder, and better for memory."
@@ -166,13 +176,25 @@ function RulesTab({ deck, initial, onSaved }: { deck: Deck; initial: DeckRules; 
           ]}
           onChange={(v) => set((r) => ((r.answerStyle = v), r))}
         />
-        <Toggle label="“Not in the list” option" hint="Sometimes the right answer is missing, so guessing by elimination does not work." checked={rules.notInList} changed={ch('notInList')} onChange={(v) => set((r) => ((r.notInList = v), r))} />
+        <Toggle
+          label="“Not in the list” option"
+          hint="Sometimes the right answer is missing, so guessing by elimination does not work."
+          checked={rules.notInList}
+          changed={ch('notInList')}
+          onChange={(v) => set((r) => ((r.notInList = v), r))}
+        />
         <Toggle label="Show new words before testing them" checked={rules.meetNewWords} changed={ch('meetNewWords')} onChange={(v) => set((r) => ((r.meetNewWords = v), r))} />
       </section>
 
       <section className="card divide-y divide-slate-100">
         <h3 className="pb-2 font-semibold">End of session</h3>
-        <Toggle label="Drill missed words" hint="One more quick try at every missed word." checked={rules.endOfSession.missedDrill} changed={ch('endOfSession.missedDrill')} onChange={(v) => set((r) => ((r.endOfSession.missedDrill = v), r))} />
+        <Toggle
+          label="Drill missed words"
+          hint="One more quick try at every missed word."
+          checked={rules.endOfSession.missedDrill}
+          changed={ch('endOfSession.missedDrill')}
+          onChange={(v) => set((r) => ((r.endOfSession.missedDrill = v), r))}
+        />
         <Toggle label="Show a summary" checked={rules.endOfSession.summary} changed={ch('endOfSession.summary')} onChange={(v) => set((r) => ((r.endOfSession.summary = v), r))} />
         <Toggle label="Suggest a next step" checked={rules.endOfSession.nextStep} changed={ch('endOfSession.nextStep')} onChange={(v) => set((r) => ((r.endOfSession.nextStep = v), r))} />
       </section>
@@ -195,10 +217,38 @@ function RulesTab({ deck, initial, onSaved }: { deck: Deck; initial: DeckRules; 
 
       <section className="card divide-y divide-slate-100">
         <h3 className="pb-2 font-semibold">Listening</h3>
-        <NumberRule label="Starting speed" step={0.05} min={0.5} max={1.5} value={rules.listening.speed} changed={ch('listening.speed')} onChange={(v) => set((r) => ((r.listening.speed = v), r))} suffix="×" />
-        <NumberRule label="Pause between word and sentence" step={0.5} min={0} max={5} value={rules.listening.gapSeconds} changed={ch('listening.gapSeconds')} onChange={(v) => set((r) => ((r.listening.gapSeconds = v), r))} suffix="s" />
-        <Toggle label="Play an example sentence after the word" checked={rules.listening.sentences} changed={ch('listening.sentences')} onChange={(v) => set((r) => ((r.listening.sentences = v), r))} />
-        <Toggle label="Show the reading aid when the device has no voice" checked={rules.listening.textFallback} changed={ch('listening.textFallback')} onChange={(v) => set((r) => ((r.listening.textFallback = v), r))} />
+        <NumberRule
+          label="Starting speed"
+          step={0.05}
+          min={0.5}
+          max={1.5}
+          value={rules.listening.speed}
+          changed={ch('listening.speed')}
+          onChange={(v) => set((r) => ((r.listening.speed = v), r))}
+          suffix="×"
+        />
+        <NumberRule
+          label="Pause between word and sentence"
+          step={0.5}
+          min={0}
+          max={5}
+          value={rules.listening.gapSeconds}
+          changed={ch('listening.gapSeconds')}
+          onChange={(v) => set((r) => ((r.listening.gapSeconds = v), r))}
+          suffix="s"
+        />
+        <Toggle
+          label="Play an example sentence after the word"
+          checked={rules.listening.sentences}
+          changed={ch('listening.sentences')}
+          onChange={(v) => set((r) => ((r.listening.sentences = v), r))}
+        />
+        <Toggle
+          label="Show the reading aid when the device has no voice"
+          checked={rules.listening.textFallback}
+          changed={ch('listening.textFallback')}
+          onChange={(v) => set((r) => ((r.listening.textFallback = v), r))}
+        />
       </section>
 
       <section className="card divide-y divide-slate-100">
@@ -215,7 +265,13 @@ function RulesTab({ deck, initial, onSaved }: { deck: Deck; initial: DeckRules; 
           ]}
           onChange={(v) => set((r) => ((r.writing.level = v), r))}
         />
-        <Toggle label="Use my writing prompts" hint="Add a prompt to a word in the Words tab (7th column)." checked={rules.writing.prompts} changed={ch('writing.prompts')} onChange={(v) => set((r) => ((r.writing.prompts = v), r))} />
+        <Toggle
+          label="Use my writing prompts"
+          hint="Add a prompt to a word in the Words tab (7th column)."
+          checked={rules.writing.prompts}
+          changed={ch('writing.prompts')}
+          onChange={(v) => set((r) => ((r.writing.prompts = v), r))}
+        />
       </section>
 
       <ErrorNote error={error} />
@@ -232,7 +288,27 @@ function RulesTab({ deck, initial, onSaved }: { deck: Deck; initial: DeckRules; 
   );
 }
 
-function NumberRule({ label, hint, value, min, max, step = 1, suffix = '', changed, onChange }: { label: string; hint?: string; value: number; min: number; max: number; step?: number; suffix?: string; changed?: boolean; onChange: (v: number) => void }) {
+function NumberRule({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step = 1,
+  suffix = '',
+  changed,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+  changed?: boolean;
+  onChange: (v: number) => void;
+}) {
   return (
     <label className="flex flex-wrap items-center gap-3 py-2">
       <span className="flex-1">
@@ -281,13 +357,28 @@ function CardsTab({ deck, cards, onSaved }: { deck: Deck; cards: Card[]; onSaved
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
-        <p className="text-sm text-slate-600">
-          One word per line: <code className="rounded bg-slate-100 px-1 text-xs">term | meaning | reading | example | example translation | meaning 2 | writing prompt</code>
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p className="text-sm text-slate-600">
+            One word per line: <code className="rounded bg-slate-100 px-1 text-xs">term | meaning | reading | example | example translation | meaning 2 | writing prompt</code>
+          </p>
+          <div className="flex shrink-0 gap-2 text-sm">
+            <a className="btn-ghost" href={api.exportUrl(deck.id, 'csv')} download>
+              Download CSV
+            </a>
+            <a className="btn-ghost" href={api.exportUrl(deck.id, 'anki')} download title="Plain text with Anki's import headers: File → Import in Anki">
+              Download for Anki
+            </a>
+          </div>
+        </div>
         <textarea className="input font-mono text-sm" rows={14} value={text} onChange={(e) => setText(e.target.value)} lang={deck.targetLang} />
         <p className="text-sm text-slate-600">
           {parsed.cards.length} words
-          {parsed.errors.length > 0 && <span className="text-red-700"> · line {parsed.errors[0].line}: {parsed.errors[0].message}</span>}
+          {parsed.errors.length > 0 && (
+            <span className="text-red-700">
+              {' '}
+              · line {parsed.errors[0].line}: {parsed.errors[0].message}
+            </span>
+          )}
         </p>
         <ErrorNote error={error} />
         <div className="flex items-center gap-3">
@@ -400,7 +491,11 @@ function DeckBrandingTab({ deck, creator, onSaved }: { deck: Deck; creator: Crea
   return (
     <div className="card space-y-4" style={brandStyle(merged)}>
       <p className="text-sm text-slate-600">
-        This deck's top bar. Leave a field empty to use your <Link to="/studio" className="underline">channel branding</Link>.
+        This deck's top bar. Leave a field empty to use your{' '}
+        <Link to="/studio" className="underline">
+          channel branding
+        </Link>
+        .
       </p>
       <BrandBar branding={merged} fallbackTitle={creator.displayName} />
       <BrandingForm value={branding} onChange={setBranding} />

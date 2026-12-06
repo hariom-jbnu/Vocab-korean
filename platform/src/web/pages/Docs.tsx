@@ -8,6 +8,7 @@ const SECTIONS = [
   ['korean', 'The Korean library'],
   ['my-learning', 'My learning'],
   ['creators', 'For teachers and creators'],
+  ['import', 'Import and export'],
   ['rules', 'Defaults and teacher rules'],
   ['modes', 'Reading, Listening and Writing'],
   ['accounts', 'Accounts and sign-in'],
@@ -35,7 +36,8 @@ export function DocsPage() {
       <article className="prose-doc max-w-3xl">
         <h1 className="text-3xl font-bold">Manual</h1>
         <p className="mt-2">
-          This is a local prototype of a vocabulary and skills practice site for many teachers and many languages. Everything runs on your own computer: the database is one file and uploads go in one folder. No cloud account is needed.
+          This is a local prototype of a vocabulary and skills practice site for many teachers and many languages. Everything runs on your own computer: the database is one file and uploads go in one
+          folder. No cloud account is needed.
         </p>
 
         <h2 id="codes">The 4-character code</h2>
@@ -48,7 +50,10 @@ export function DocsPage() {
           </li>
           <li>That gives {CODE_SPACE.toLocaleString()} possible codes. Codes that spell rude words are skipped.</li>
           <li>Upper or lower case both work (a7k9 = A7K9). Spaces and dashes are ignored.</li>
-          <li>A code is picked at random when the deck is made and checked against every existing deck. The database also has a unique rule on the code, so two decks can never share one, even if they are made at the same moment.</li>
+          <li>
+            A code is picked at random when the deck is made and checked against every existing deck. The database also has a unique rule on the code, so two decks can never share one, even if they
+            are made at the same moment.
+          </li>
           <li>The code never changes when you edit the deck, so links in old videos keep working.</li>
         </ul>
 
@@ -56,25 +61,29 @@ export function DocsPage() {
         <ol>
           <li>Type the code on the home page (or open the link). No sign-up.</li>
           <li>Pick a mode: Words, Reading, Listening or Writing (the teacher decides which are on).</li>
-          <li>Each session has up to {r.wordsPerSession} words: words due for review first, then new ones. Each word must be answered right {r.targetReps} times.</li>
+          <li>
+            Each session has up to {r.wordsPerSession} words: words due for review first, then new ones. Each word must be answered right {r.targetReps} times.
+          </li>
           <li>
             Progress is saved for you as a guest in this browser. To keep it on other devices, <Link to="/login">create an account</Link>: your guest progress moves into it.
           </li>
         </ol>
         <p>
-          Answers are saved in your browser first and then sent to the server. If the connection drops, keep practicing: a note shows how many answers are waiting, and they are sent as soon as you are back online (even after closing
-          the tab). Each answer is stored once, even if it is sent twice.
+          Answers are saved in your browser first and then sent to the server. If the connection drops, keep practicing: a note shows how many answers are waiting, and they are sent as soon as you are
+          back online (even after closing the tab). Each answer is stored once, even if it is sent twice.
         </p>
         <p>Keyboard: Space or Enter to continue, 1 to 4 to pick an option, 5 for “Not in the list”, X for “I don't know”, J to play the sound again, H for a reading hint.</p>
 
         <h2 id="korean">The Korean library</h2>
         <p>
-          The Korean app’s 2,000-word list is built in. <Link to="/p/KR2K">KR2K</Link> holds every word: about 1,000 from the study images and 1,000 common TOPIK I words, each with romanization, Hindi and English meanings
-          and two example sentences with Hindi translations. New words come in a mixed order, so a topic’s words are never all learned on the same day (related words learned together get confused).
+          The Korean app’s 2,000-word list is built in. <Link to="/p/KR2K">KR2K</Link> holds every word: about 1,000 from the study images and 1,000 common TOPIK I words, each with romanization, Hindi
+          and English meanings and two example sentences with Hindi translations. New words come in a mixed order, so a topic’s words are never all learned on the same day (related words learned
+          together get confused).
         </p>
         <p>
-          The same words are also split into 29 smaller decks on <Link to="/@korean">/@korean</Link>: one per study image (<code>KD23</code> to <code>KD2P</code>) and nine parts of common words (<code>KC23</code> to{' '}
-          <code>KC2B</code>), handy for sharing one day’s words with a class. Run <code>npm run import:korean</code> after the word files change; decks are updated in place and progress is kept.
+          The same words are also split into 29 smaller decks on <Link to="/@korean">/@korean</Link>: one per study image (<code>KD23</code> to <code>KD2P</code>) and nine parts of common words (
+          <code>KC23</code> to <code>KC2B</code>), handy for sharing one day’s words with a class. Run <code>npm run import:korean</code> after the word files change; decks are updated in place and
+          progress is kept.
         </p>
 
         <h2 id="my-learning">My learning</h2>
@@ -86,15 +95,15 @@ export function DocsPage() {
             <b>Reviews due now</b>, per deck and per skill, with a button that opens the skill with the most reviews waiting.
           </li>
           <li>
-            <b>Day streak</b>: a day counts once you give a few answers (5, or your daily goal if smaller). One missed day a week is forgiven if you studied the day before. A study day ends at 4 a.m. your time, so a late session counts for
-            the day you started it.
+            <b>Day streak</b>: a day counts once you give a few answers (5, or your daily goal if smaller). One missed day a week is forgiven if you studied the day before. A study day ends at 4 a.m.
+            your time, so a late session counts for the day you started it.
           </li>
           <li>
             <b>Today’s goal</b>: answers per day; change it from 5 to 1,000.
           </li>
           <li>
-            <b>Reviews coming up</b> for the next 14 days, <b>memory strength</b> (learning, young, mature, mastered: how many days a word would stay without a review), a six-month <b>activity</b> map, and{' '}
-            <b>words that keep slipping</b> (missed in half their recent answers, or forgotten 8 or more times after being learned: a “leech”).
+            <b>Reviews coming up</b> for the next 14 days, <b>memory strength</b> (learning, young, mature, mastered: how many days a word would stay without a review), a six-month <b>activity</b>{' '}
+            map, and <b>words that keep slipping</b> (missed in half their recent answers, or forgotten 8 or more times after being learned: a “leech”).
           </li>
         </ul>
 
@@ -115,8 +124,41 @@ export function DocsPage() {
         </ol>
         <p>Editing words keeps learner progress for every word whose term you did not change. You can also upload your own recording for a word.</p>
 
+        <h2 id="import">Import and export</h2>
+        <p>
+          Already have a list? On <b>New deck</b>, press <b>Import a file</b>. These work:
+        </p>
+        <ul>
+          <li>
+            <b>CSV or TSV</b> from Excel, Google Sheets or Numbers (save or download the sheet as CSV first). Commas, tabs, semicolons and <code>|</code> are all recognised, and so are files saved as
+            UTF-8, UTF-16 or the older Korean code page.
+          </li>
+          <li>
+            <b>Anki decks</b> (<code>.apkg</code>), from any Anki version. Your browser unpacks the file and sends only the words to the server, so a deck with a lot of audio imports quickly. Audio
+            and pictures are left out for now; learners hear the device voice instead.
+          </li>
+          <li>
+            <b>Anki text exports</b> (“Notes in Plain Text”). Their <code>#separator</code>, <code>#columns</code> and <code>#tags column</code> lines are followed.
+          </li>
+        </ul>
+        <p>
+          You then see <b>What each column holds</b>, already filled in from the column names (Word, Meaning, Romanization, Example …) or, without names, from the scripts it finds: a column in Hangul
+          is the word. Change any column, check the preview, and create the deck. The deck languages are guessed the same way. HTML from Anki (bold, line breaks, <code>&amp;nbsp;</code>) is cleaned
+          out; tags become the word's topic.
+        </p>
+        <p>
+          A deck holds up to 2,000 words. A longer file becomes several decks, “Title (1 of 3)” and so on, each with its own code. Rows with no word or no meaning are skipped and listed, and fields
+          longer than the card limits are shortened.
+        </p>
+        <p>
+          To take a deck out, open it, go to <b>Words</b> and press <b>Download CSV</b> (opens in any spreadsheet; formulas are disarmed) or <b>Download for Anki</b> (in Anki: File → Import). Both
+          read back in here with every column recognised.
+        </p>
+
         <h2 id="rules">Defaults and teacher rules</h2>
-        <p>Every deck starts with beginner-friendly defaults. A deck stores only the rules its teacher changed, so if a default gets better later, decks that never touched it get the improvement too.</p>
+        <p>
+          Every deck starts with beginner-friendly defaults. A deck stores only the rules its teacher changed, so if a default gets better later, decks that never touched it get the improvement too.
+        </p>
         <table>
           <thead>
             <tr>
@@ -180,21 +222,28 @@ export function DocsPage() {
             </tr>
           </tbody>
         </table>
-        <p>Wrong options are chosen to be hard to rule out: words the learner already studied, the same part of speech and topic, and words that look alike. Never a true synonym. Options a word showed recently are not reused right away.</p>
+        <p>
+          Wrong options are chosen to be hard to rule out: words the learner already studied, the same part of speech and topic, and words that look alike. Never a true synonym. Options a word showed
+          recently are not reused right away.
+        </p>
 
         <h2 id="modes">Reading, Listening and Writing</h2>
         <h3>📖 Reading</h3>
         <p>
-          The learner reads a word (first time) or its example sentence (repeats), then reveals the meaning and says if they got it. The reading aid (romanization, pinyin, romaji, transliteration) is one tap away by default, so beginners are never stuck. Teachers can show it always or hide it. Using the hint still counts, but the word comes back a little sooner.
+          The learner reads a word (first time) or its example sentence (repeats), then reveals the meaning and says if they got it. The reading aid (romanization, pinyin, romaji, transliteration) is
+          one tap away by default, so beginners are never stuck. Teachers can show it always or hide it. Using the hint still counts, but the word comes back a little sooner.
         </p>
         <h3>🎧 Listening</h3>
         <p>
-          The word plays, then a pause, then an example sentence, and the learner picks the meaning. Sliders change speed and pause length (remembered on that device). Sound comes from the teacher's recording if there is one, otherwise from the device's voice for that language. If the device has no voice for the language, the page says so and shows the reading aid instead, so the round still works.
+          The word plays, then a pause, then an example sentence, and the learner picks the meaning. Sliders change speed and pause length (remembered on that device). Sound comes from the teacher's
+          recording if there is one, otherwise from the device's voice for that language. If the device has no voice for the language, the page says so and shows the reading aid instead, so the round
+          still works.
         </p>
         <h3>✍️ Writing</h3>
         <ul>
           <li>
-            <b>Guided (default):</b> type the word, or tap letter tiles (the word's own letters or syllables plus a few extra). Nobody needs a special keyboard. A one-letter slip counts as “almost”; accents are optional.
+            <b>Guided (default):</b> type the word, or tap letter tiles (the word's own letters or syllables plus a few extra). Nobody needs a special keyboard. A one-letter slip counts as “almost”;
+            accents are optional.
           </li>
           <li>
             <b>Strict:</b> type it exactly, accents and all. No tiles.
@@ -224,7 +273,9 @@ export function DocsPage() {
         <h2 id="safety">Reports and moderation</h2>
         <ul>
           <li>Every deck and word has a ⚑ Report link. Guests can report too.</li>
-          <li>Each deck or word has a status: <b>active</b>, <b>flagged</b> (still usable, shows “under review”) or <b>hidden</b> (the code says “not found”).</li>
+          <li>
+            Each deck or word has a status: <b>active</b>, <b>flagged</b> (still usable, shows “under review”) or <b>hidden</b> (the code says “not found”).
+          </li>
           <li>Reports from 3 different people flag it automatically; 10 hide it. An admin decides in the Reports page, which closes the reports.</li>
           <li>Rate limits: 10 new decks per hour per account and per network address, 20 reports per hour, plus limits on sign-up, sign-in and uploads.</li>
           <li>Uploads accept only images (2 MB) and audio (5 MB) of known types.</li>
@@ -232,7 +283,8 @@ export function DocsPage() {
 
         <h2 id="data">How data is stored</h2>
         <p>
-          Everything lives in the <code>platform/.data</code> folder: <code>vocab.db</code> (SQLite) and <code>media/</code> (uploads). Delete the folder, or run <code>npm run reset</code>, to start fresh.
+          Everything lives in the <code>platform/.data</code> folder: <code>vocab.db</code> (SQLite) and <code>media/</code> (uploads). Delete the folder, or run <code>npm run reset</code>, to start
+          fresh.
         </p>
         <table>
           <thead>
@@ -273,7 +325,8 @@ export function DocsPage() {
           </tbody>
         </table>
         <p>
-          Any language works because nothing is tied to Korean: a deck says which language it teaches and how that language is written (<code>script_meta</code>: script code like Hang, Latn, Deva or Jpan, left-to-right or right-to-left, and what the reading aid is called). The script decides how typed answers are compared and how letter tiles are cut.
+          Any language works because nothing is tied to Korean: a deck says which language it teaches and how that language is written (<code>script_meta</code>: script code like Hang, Latn, Deva or
+          Jpan, left-to-right or right-to-left, and what the reading aid is called). The script decides how typed answers are compared and how letter tiles are cut.
         </p>
 
         <h2 id="scaling">Going to production</h2>
@@ -297,7 +350,8 @@ src/server/container.ts  the one file that picks which adapter to use`}</code>
             <b>Google:</b> a <code>GoogleProvider</code> that redirects to Google and checks the returned token. The routes and the account linking are already there.
           </li>
           <li>
-            <b>Subdomains:</b> set <code>BASE_DOMAIN</code> to your domain and add a wildcard DNS record (<code>*.yourdomain.com</code>). The server already reads the creator from the host name. Custom domains need one extra lookup table.
+            <b>Subdomains:</b> set <code>BASE_DOMAIN</code> to your domain and add a wildcard DNS record (<code>*.yourdomain.com</code>). The server already reads the creator from the host name.
+            Custom domains need one extra lookup table.
           </li>
           <li>
             <b>Rate limits:</b> move <code>RateLimiter</code> to Redis or the database when running more than one server.

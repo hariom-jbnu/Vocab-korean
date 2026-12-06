@@ -42,6 +42,13 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 
 - **CSV/TSV**: Anki's text import guesses the separator (tab, `|`, `;`, `,`) and allows `#separator:` / `#columns:` headers. We do the same and map columns by header names (term, reading, meaning, …).
 - **Anki `.apkg`**: a zip holding a SQLite collection (`collection.anki2`, or `collection.anki21`; newest exports may add a zstd-compressed `collection.anki21b`). Notes store fields joined by `\x1f`; field names come from the note type JSON in `col.models`. [AnkiDroid database structure](https://github-wiki-see.page/m/ankidroid/Anki-Android/wiki/Database%E2%80%90Structure%E2%80%902026), [anki-apkg-parser](https://github.com/74Genesis/anki-apkg-parser). We can read it with `fflate` (unzip) + `better-sqlite3` (already a dependency), and `fzstd` for the compressed variant.
+- **What shipped (cycle 5)**:
+  - Schema 18 (Anki 2.1.50+) moved note types out of `col.models` into `notetypes` + `fields` tables and separates sub-deck names with `0x1f`; schema 11 keeps JSON in `col.models` / `col.decks` and `::`. The reader handles both, and prefers `collection.anki21b` because new exports put a "please update Anki" stub in `collection.anki2`.
+  - Node 22.15+ ships zstd in `node:zlib` (`zstdDecompressSync` with `maxOutputLength`), so `fzstd` is not needed and the output size is capped natively. `better-sqlite3` opens a database straight from a `Buffer` (deserialize), read-only, so nothing is written to disk.
+  - The browser unzips the package with `fflate` (2.8 KB gzipped, loaded on demand) and uploads only the collection. A 300 MB deck that is mostly audio sends a few hundred KB.
+  - CSV parsing uses **Papa Parse** (MIT, the de-facto browser CSV parser: RFC 4180 quotes, line breaks inside cells, delimiter guessing), also loaded on demand (9 KB gzipped). A hand-written splitter would mishandle quoted commas and newlines.
+  - Spreadsheet encodings: Excel's "Unicode text" is UTF-16LE with a BOM; older Korean Windows exports are EUC-KR (CP949). `TextDecoder` covers both; we try strict UTF-8 first.
+  - CSV injection (OWASP): cells starting with `=`, `+`, `@`, tab, CR, or `-` followed by a digit/operator get a leading `'` on export. A dash followed by a letter is kept because Korean grammar entries such as `-아요` start that way. Import removes that apostrophe again.
 
 ## 7. Korean specifics
 
@@ -55,3 +62,7 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-06 | Build on `platform/` (PR #3), not the root app | It is the local-first version: SQLite + local media, swap points for cloud |
 | 2026-12-06 | Keep ts-fsrs 5 (FSRS-6) | ts-fsrs 6 needs Node 24; FSRS-7 migration needs full histories |
 | 2026-12-06 | pino for logs, Hono built-ins for security | Proven, zero custom crypto or header code |
+| 2026-12-06 | Papa Parse for CSV, fflate for zip, built-in zlib zstd; Node >= 22.15 | Proven parsers for the tricky parts; one dependency fewer than `fzstd` |
+| 2026-12-06 | Imports are previewed, then created through the normal create-deck API | One validation path; nothing half-imported is stored; the mapping step can be shared by every format |
+| 2026-12-06 | Raise the per-deck limit from 500 to 2,000 cards; longer imports split into parts | Matches the built-in 2,000-word deck; the hourly create limit (10) caps one import at 20,000 words |
+| 2026-12-06 | Anki audio and images not imported yet | Needs the media index (JSON or zstd+protobuf) and a media quota; text is the core value, TTS covers sound |

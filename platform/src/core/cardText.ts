@@ -27,7 +27,8 @@ export interface ParsedCards {
   errors: { line: number; message: string }[];
 }
 
-export const MAX_CARDS = 500;
+/** Cards in one deck: the built-in Korean list is 2,000 words. Longer imports become several decks. */
+export const MAX_CARDS = 2000;
 const MAX_FIELD = 300;
 
 export function parseCardText(text: string): ParsedCards {

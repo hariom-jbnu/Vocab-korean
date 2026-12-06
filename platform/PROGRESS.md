@@ -11,7 +11,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
   - SQLite runs with default pragmas; expired sessions and rate-limit rows are never pruned; no backup command.
   - Learners have no view across decks: what is due today, streak, history.
   - Answers are sent once; a dropped connection loses them.
-  - Studio imports only pasted `term | meaning` text; no CSV/Anki import or export.
+  - Studio imports only pasted `term | meaning` text; no CSV/Anki import or export. (Fixed in cycle 5.)
   - The 2,000-word Korean list in `data/plan/` is not available in the platform.
   - No end-to-end browser tests; no API reference.
 
@@ -23,14 +23,32 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 2 | Korean 2,000-word library as built-in decks (`npm run import:korean`) | done |
 | 3 | Learner dashboard: due now across decks, streak, daily goal, heatmap, forecast, memory stages, leeches | done |
 | 4 | Offline answer outbox with idempotency keys and retry | done |
-| 5 | Import CSV/TSV and Anki `.apkg`; export CSV | in progress |
-| 6 | FSRS: per-deck desired retention, leech flag, optional per-learner optimizer | planned |
+| 5 | Import CSV/TSV and Anki `.apkg`; export CSV | done |
+| 5b | Import Anki audio (media index, quota) | planned |
+| 6 | FSRS: per-deck desired retention, leech flag, optional per-learner optimizer | in progress |
 | 7 | OpenAPI spec + API reference page | planned |
 | 8 | Playwright end-to-end tests in CI | planned |
 | 9 | Docker image + compose, backup/restore docs | planned |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 5: import CSV, TSV and Anki decks; export CSV (done)
+
+**Changed**
+- `core/importers/table.ts`: every format becomes a table of text columns first. A mapping step guesses what each column holds from its name (Word/Front/Hangul/단어, Meaning/Back/뜻, Romanization, Example, Example translation, Tags …), from language names ("Korean, English, Hindi": the non-Latin one is the word) or, without names, from position and script. `tableToCards` builds cards within the server's limits, skips rows with no word or meaning (and lists them), shortens long fields, counts repeats, normalises part of speech (v., 명사, adj …) and turns Anki tags into topics. `guessLangFromText` picks the deck languages from the scripts.
+- `core/importers/delimited.ts`: CSV/TSV/pipe files through Papa Parse, plus Anki's `#separator`, `#html`, `#columns`, `#tags column` headers, header-row detection, BOM removal. `core/importers/html.ts` cleans Anki HTML (`<br>` → "; ", entities, `[sound:]`, cloze, furigana).
+- `server/importers/apkg.ts`: reads `.apkg`/`.colpkg` (schema 11 and 18, zstd `anki21b`), or just the collection, into one table per note type with the deck name as the title. Sizes are capped before unpacking; the database is opened read-only from memory with `trusted_schema=OFF`. `POST /api/studio/import/anki` (members, 30 previews an hour, 64 MB body limit) returns preview tables; nothing is stored.
+- `core/importers/export.ts` + `GET /api/studio/decks/:id/export?format=csv|anki`: CSV with a BOM (opens in Excel) and formula injection disarmed, or Anki's plain-text format with headers and topics as tags. Both read back in with every column recognised.
+- New deck page: **Import a file** (CSV, TSV, TXT, APKG). The browser decodes text (UTF-8, UTF-16, EUC-KR), unzips Anki packages and uploads only the collection. "What each column holds" with a select per column, note-type picker, five-card preview, skipped/shortened/duplicate counts. Title and languages are filled in from the file. Over 2,000 words → several decks "Title (1 of N)". Deck editor: **Download CSV** / **Download for Anki**.
+- A deck now holds up to 2,000 cards (was 500); JSON body limit 4 MB; Node >= 22.15 for built-in zstd.
+- Manual: "Import and export" section. RESEARCH.md: Anki schema notes, library choices, CSV injection.
+
+**Tested**
+- 152 tests (30 new): HTML cleaning, header guesses, mapping by names/languages/position/script, hints, conversion limits, CSV quotes and line breaks, pipe/tab detection, Anki headers, BOM, refusal messages, CSV and Anki round trips (including `=SUM` and `-아요`), schema 11 and 18 packages, stub preference, media flag, damaged files, HTTP: members only, CSRF on body without content type, 2,000-card deck created and exported, owner only.
+- Headless Chromium on the production build: CSV with English/Korean/Hindi columns (languages ko/en/hi and mapping guessed, 4 of 5 rows ready, deck created, CSV download works); a schema-18 `.apkg` with two note types and audio (title "TOPIK I Core", tags → topics, examples kept, audio note shown); a 2,500-row TSV → "Create 2 decks", two decks created; a broken `.apkg` and an `.xlsx` show friendly errors. No console errors; no horizontal overflow at 375 px.
+
+**Next**: cycle 6, per-deck desired retention and leech handling.
 
 ### Cycle 4: answers survive a dropped connection (done)
 

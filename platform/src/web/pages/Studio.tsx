@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import type { Branding, Creator } from '../../core/types';
 import { api, langName, type StudioDeck } from '../api';
 import { useSession } from '../session';
@@ -10,6 +10,8 @@ export function StudioPage() {
   const { user, loading } = useSession();
   const [data, setData] = useState<{ creator: Creator; decks: StudioDeck[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const imported = Number(params.get('imported')) || 0;
 
   useEffect(() => {
     if (user?.kind === 'member') api.myDecks().then(setData, (e: Error) => setError(e.message));
@@ -43,9 +45,19 @@ export function StudioPage() {
         </Link>
       </div>
 
+      {imported > 1 && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+          Created {imported} decks from your file. Each has its own code to share.
+        </p>
+      )}
+
       {decks.length === 0 ? (
         <div className="card text-center text-slate-600">
-          No decks yet. <Link to="/studio/new" className="text-brand underline">Make your first one</Link>: paste a word list and get a code.
+          No decks yet.{' '}
+          <Link to="/studio/new" className="text-brand underline">
+            Make your first one
+          </Link>
+          : paste a word list or import a CSV or Anki file, and get a code.
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">

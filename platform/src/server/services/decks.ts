@@ -8,6 +8,7 @@ import { cleanOverrides, resolveRules } from '../../core/rules';
 import { defaultScriptMeta } from '../../core/script';
 import { MAX_CARDS, parseCardText, type CardDraft } from '../../core/cardText';
 import { mergeBranding } from '../../core/branding';
+import { cardsToAnkiText, cardsToCsv, exportFileName, type ExportFormat } from '../../core/importers/export';
 import type { Branding, Card, Creator, Deck, PracticeDeck, User } from '../../core/types';
 import { DuplicateCodeError, type CreatorStore, type DeckPatch, type DeckStore, type NewCard, type RateLimiter } from '../ports';
 
@@ -15,12 +16,15 @@ export class DeckError extends Error {
   constructor(
     message: string,
     readonly status: 400 | 403 | 404 | 429 = 400,
-    readonly retryAfterMs?: number
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'DeckError';
   }
 }
+
+/** Characters in the one-card-per-line editor: 2,000 cards with examples fit comfortably. */
+export const MAX_CARD_TEXT = 1_000_000;
 
 /** Deck creation limit per account and per network address. */
 export const CREATE_LIMIT = { count: 10, windowMs: 60 * 60 * 1000 };
@@ -31,7 +35,10 @@ const lang = z
   .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, 'Use a language code such as ko, en, hi or pt-BR.');
 
 const scriptMetaSchema = z.object({
-  script: z.string().trim().regex(/^[A-Z][a-z]{3}$/, 'Use a 4-letter script code such as Hang, Latn or Deva.'),
+  script: z
+    .string()
+    .trim()
+    .regex(/^[A-Z][a-z]{3}$/, 'Use a 4-letter script code such as Hang, Latn or Deva.'),
   direction: z.enum(['ltr', 'rtl']),
   readingLabel: z.string().trim().min(1).max(30),
   ttsLang: lang.optional(),
@@ -76,7 +83,7 @@ export const createDeckSchema = z.object({
   altLang: lang.optional().or(z.literal('').transform(() => undefined)),
   scriptMeta: scriptMetaSchema.optional(),
   visibility: z.enum(['public', 'unlisted']).default('public'),
-  cardText: z.string().max(200_000).optional(),
+  cardText: z.string().max(MAX_CARD_TEXT).optional(),
   cards: z.array(cardSchema).max(MAX_CARDS).optional(),
   rules: z.unknown().optional(),
   branding: brandingSchema.optional(),
@@ -215,8 +222,19 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
       if (!cards.some((c) => c.id === cardId)) throw new DeckError('Card not found.', 404);
       return decks.replaceCards(
         deckId,
-        cards.map((c) => (c.id === cardId ? { ...c, audioMediaId: mediaId } : c))
+        cards.map((c) => (c.id === cardId ? { ...c, audioMediaId: mediaId } : c)),
       );
+    },
+
+    /** The deck's cards as a CSV or Anki text file, for the owner. */
+    async exportCards(user: User, id: string, format: ExportFormat) {
+      const deck = await ownedDeck(user, id);
+      const cards = await decks.listCards(id, { includeHidden: true });
+      return {
+        fileName: exportFileName(deck.title, deck.code, format),
+        contentType: format === 'csv' ? 'text/csv; charset=utf-8' : 'text/plain; charset=utf-8',
+        body: format === 'csv' ? cardsToCsv(cards) : cardsToAnkiText(cards),
+      };
     },
 
     /** Everything the deck editor needs. */
@@ -256,7 +274,15 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
       return {
         creator: { slug: creator.slug, displayName: creator.displayName, branding: creator.branding },
         decks: await Promise.all(
-          list.map(async (d) => ({ code: d.code, title: d.title, description: d.description, targetLang: d.targetLang, sourceLang: d.sourceLang, moderationStatus: d.moderationStatus, cardCount: await decks.countCards(d.id) }))
+          list.map(async (d) => ({
+            code: d.code,
+            title: d.title,
+            description: d.description,
+            targetLang: d.targetLang,
+            sourceLang: d.sourceLang,
+            moderationStatus: d.moderationStatus,
+            cardCount: await decks.countCards(d.id),
+          })),
         ),
       };
     },

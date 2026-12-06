@@ -44,6 +44,7 @@ If `npm install` fails on `better-sqlite3`, install build tools once: `sudo apt 
 ## Try the whole flow (about 5 minutes)
 
 1. **Create a deck.** Sign in (or create an account) → **Studio** → **New deck** → pick languages → **Fill a sample** → **Create deck and get a code**. You see a code like `YPRG`.
+   Or press **Import a file** and pick a CSV/TSV from a spreadsheet or an Anki `.apkg`: check the column guesses, then create (long lists become several decks).
 2. **Teacher rules.** Open the **Rules** tab. Turn Listening off, set Writing to *Strict typing*, choose *Show options at once*. **Save rules**. Items you changed get a “changed” tag.
 3. **Branding.** **Branding** tab: title, note, badge, color, logo. Save, then open the deck: the top bar uses them.
 4. **Practice as a student.** Open a private window (so you are a guest), go to `http://localhost:5173/YPRG` (your code). Try each mode:
@@ -123,7 +124,8 @@ All optional. Copy `.env.example` to `.env` to change them. They are checked whe
 
 - **Security headers** on every response: a Content Security Policy (only our own scripts), `X-Frame-Options`, `nosniff`, a referrer policy, and HSTS when served over https.
 - **CSRF check**: form posts must come from our own pages (Origin check).
-- **Body limits**: 2 MB for JSON, 6 MB for uploads (413 otherwise).
+- **Body limits**: 4 MB for JSON, 6 MB for uploads, 64 MB for Anki collections (413 otherwise).
+- **Untrusted imports**: Anki collections are opened read-only from memory with `trusted_schema=OFF`; zip and zstd sizes are capped before anything is unpacked. CSV exports disarm spreadsheet formulas.
 - **Request ids**: every response has `X-Request-Id`; the same id is on the log line, and on the error body of a 500, so a user's report can be matched to the log.
 - **Rate limits** use the real socket address; `X-Forwarded-For` only counts with `TRUST_PROXY=true`.
 - **SQLite tuned for a server**: WAL, `synchronous=NORMAL`, `busy_timeout=5000`, foreign keys on; the WAL is folded back on shutdown and by housekeeping.

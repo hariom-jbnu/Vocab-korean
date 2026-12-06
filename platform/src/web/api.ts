@@ -1,11 +1,13 @@
 /** Small typed client for the local API. */
 import type { Branding, Card, Creator, Deck, DeckRules, ModerationStatus, PracticeDeck, Report, ReportReason, SkillMode, User } from '../core/types';
 import type { SrsState } from '../core/srs';
+import type { AnkiImport } from '../core/importers/table';
+import type { ExportFormat } from '../core/importers/export';
 
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
   ) {
     super(message);
   }
@@ -14,7 +16,10 @@ export class ApiError extends Error {
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: 'same-origin', headers: {} };
   if (body instanceof FormData) init.body = body;
-  else if (body !== undefined) {
+  else if (body instanceof Uint8Array) {
+    init.body = body as Uint8Array<ArrayBuffer>;
+    (init.headers as Record<string, string>)['Content-Type'] = 'application/octet-stream';
+  } else if (body !== undefined) {
     init.body = JSON.stringify(body);
     (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
@@ -61,6 +66,9 @@ export const api = {
   studioDeck: (id: string) => call<{ deck: Deck; rules: DeckRules; creator: Creator; cards: Card[] }>('GET', `/api/studio/decks/${id}`),
   updateDeck: (id: string, b: unknown) => call<{ deck: Deck }>('PATCH', `/api/studio/decks/${id}`, b),
   deleteDeck: (id: string) => call<{ ok: true }>('DELETE', `/api/studio/decks/${id}`),
+  /** Preview an Anki collection (or whole package); nothing is saved. */
+  importAnki: (bytes: Uint8Array, hadMedia: boolean) => call<AnkiImport>('POST', `/api/studio/import/anki${hadMedia ? '?media=1' : ''}`, bytes),
+  exportUrl: (id: string, format: ExportFormat) => `/api/studio/decks/${id}/export?format=${format}`,
   saveCards: (id: string, text: string) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards`, { text }),
   setCardAudio: (id: string, cardId: string, mediaId: string | null) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards/${cardId}/audio`, { mediaId }),
   updateCreator: (b: { displayName?: string; branding?: Branding }) => call<{ creator: Creator }>('PATCH', '/api/studio/creator', b),
@@ -77,8 +85,27 @@ export const api = {
 export const mediaUrl = (id?: string) => (id ? `/media/${id}` : undefined);
 
 export const LANGUAGES: Record<string, string> = {
-  ar: 'Arabic', bn: 'Bengali', de: 'German', en: 'English', es: 'Spanish', fr: 'French', hi: 'Hindi', id: 'Indonesian', it: 'Italian',
-  ja: 'Japanese', ko: 'Korean', mr: 'Marathi', ne: 'Nepali', pt: 'Portuguese', ru: 'Russian', ta: 'Tamil', th: 'Thai', tr: 'Turkish',
-  uk: 'Ukrainian', ur: 'Urdu', vi: 'Vietnamese', zh: 'Chinese',
+  ar: 'Arabic',
+  bn: 'Bengali',
+  de: 'German',
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  hi: 'Hindi',
+  id: 'Indonesian',
+  it: 'Italian',
+  ja: 'Japanese',
+  ko: 'Korean',
+  mr: 'Marathi',
+  ne: 'Nepali',
+  pt: 'Portuguese',
+  ru: 'Russian',
+  ta: 'Tamil',
+  th: 'Thai',
+  tr: 'Turkish',
+  uk: 'Ukrainian',
+  ur: 'Urdu',
+  vi: 'Vietnamese',
+  zh: 'Chinese',
 };
 export const langName = (code?: string) => (code ? (LANGUAGES[code.split('-')[0]] ?? code) : '');

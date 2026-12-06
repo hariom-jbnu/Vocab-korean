@@ -19,7 +19,7 @@ import { slugFromHost } from '../../core/tenant';
 import { MODERATION_STATUSES, REPORT_REASONS, SKILL_MODES, type ModerationStatus, type ReportReason, type SkillMode, type User } from '../../core/types';
 import type { Container } from '../container';
 import { AuthError } from '../services/auth';
-import { DeckError, parseOrThrow } from '../services/decks';
+import { DeckError, MAX_CARD_TEXT, parseOrThrow } from '../services/decks';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../adapters/local';
 import { APP_VERSION } from '../version';
@@ -38,10 +38,13 @@ export interface AppOptions {
   publicUrl?: string;
 }
 
-/** JSON bodies: generous for pasted word lists (200,000 characters of Korean is about 600 KB). */
-export const JSON_BODY_LIMIT = 2 * 1024 * 1024;
+/** JSON bodies: a 2,000-card deck with examples in Korean and Hindi is about 1 to 2 MB. */
+export const JSON_BODY_LIMIT = 4 * 1024 * 1024;
 /** Uploads: the largest allowed media file is 5 MB, plus form overhead. */
 export const UPLOAD_BODY_LIMIT = 6 * 1024 * 1024;
+/** Anki collections (text only; the website leaves audio out before sending). */
+export const IMPORT_BODY_LIMIT = 64 * 1024 * 1024;
+const IMPORT_PATH = '/api/studio/import/anki';
 
 /** Content Security Policy: only our own scripts; media and images may also be blob:/data: URLs. */
 export const CSP = {
@@ -104,7 +107,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
       contentSecurityPolicy: CSP,
       strictTransportSecurity: opts.secureCookies ? 'max-age=15552000; includeSubDomains' : false,
       referrerPolicy: 'strict-origin-when-cross-origin',
-    })
+    }),
   );
 
   // Form posts (the pretend-Google page, uploads) must come from our own pages.
@@ -119,7 +122,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
           return false;
         }
       },
-    })
+    }),
   );
 
   // gzip text and JSON over 1 KB: the 2,000-word deck shrinks from about 1 MB to under 200 KB.
@@ -131,7 +134,12 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   const tooBig = (ctx: Context<Env>) => ctx.json({ error: 'That is too much data for one request.' }, 413);
   const jsonLimit = bodyLimit({ maxSize: JSON_BODY_LIMIT, onError: tooBig });
   const uploadLimit = bodyLimit({ maxSize: UPLOAD_BODY_LIMIT, onError: tooBig });
-  app.use('/api/*', (ctx, next) => (ctx.req.path === '/api/media' ? uploadLimit(ctx, next) : jsonLimit(ctx, next)));
+  const importLimit = bodyLimit({ maxSize: IMPORT_BODY_LIMIT, onError: (ctx) => ctx.json({ error: 'This Anki deck is too large to import (over 64 MB of text).' }, 413) });
+  app.use('/api/*', (ctx, next) => {
+    if (ctx.req.path === '/api/media') return uploadLimit(ctx, next);
+    if (ctx.req.path === IMPORT_PATH) return importLimit(ctx, next);
+    return jsonLimit(ctx, next);
+  });
 
   /** The signed-in user, or a new guest so learners never hit a sign-up wall. */
   async function userOrGuest(ctx: Context<Env>): Promise<User> {
@@ -191,9 +199,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   });
 
   /** Settings the website needs, plus the creator subdomain this request came in on. */
-  app.get('/api/config', (ctx) =>
-    ctx.json({ baseDomain: c.baseDomain, google: c.google.kind, tenant: slugFromHost(ctx.req.header('host') ?? '', c.baseDomain) })
-  );
+  app.get('/api/config', (ctx) => ctx.json({ baseDomain: c.baseDomain, google: c.google.kind, tenant: slugFromHost(ctx.req.header('host') ?? '', c.baseDomain) }));
 
   /* ---------------- Auth ---------------- */
 
@@ -322,7 +328,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
         reason: z.enum(REPORT_REASONS as [ReportReason, ...ReportReason[]]),
         note: z.string().max(500).optional(),
       }),
-      await ctx.req.json().catch(() => ({}))
+      await ctx.req.json().catch(() => ({})),
     );
     const r = await c.moderation.report({ ...body, reporterId: user.id, reporterKey: `${user.id}:${clientKey(ctx)}` });
     return ctx.json({ ok: true, status: r.status });
@@ -347,13 +353,31 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   });
 
   app.put('/api/studio/decks/:id/cards', async (ctx) => {
-    const body = parseOrThrow(z.object({ text: z.string().max(200_000) }), await ctx.req.json().catch(() => ({})));
+    const body = parseOrThrow(z.object({ text: z.string().max(MAX_CARD_TEXT) }), await ctx.req.json().catch(() => ({})));
     return ctx.json({ cards: await c.decks.saveCardText(member(ctx), ctx.req.param('id'), body.text) });
   });
 
   app.put('/api/studio/decks/:id/cards/:cardId/audio', async (ctx) => {
     const body = parseOrThrow(z.object({ mediaId: z.string().nullable() }), await ctx.req.json().catch(() => ({})));
     return ctx.json({ cards: await c.decks.setCardAudio(member(ctx), ctx.req.param('id'), ctx.req.param('cardId'), body.mediaId ?? undefined) });
+  });
+
+  app.get('/api/studio/decks/:id/export', async (ctx) => {
+    const format = ctx.req.query('format') ?? 'csv';
+    if (format !== 'csv' && format !== 'anki') return ctx.json({ error: 'Use format=csv or format=anki.' }, 400);
+    const file = await c.decks.exportCards(member(ctx), ctx.req.param('id'), format);
+    return ctx.body(file.body, 200, {
+      'Content-Type': file.contentType,
+      'Content-Disposition': `attachment; filename="${file.fileName}"`,
+      'Cache-Control': 'no-store',
+    });
+  });
+
+  /** An Anki package or collection as the raw request body; answers with preview tables. */
+  app.post(IMPORT_PATH, async (ctx) => {
+    const user = member(ctx);
+    const bytes = new Uint8Array(await ctx.req.arrayBuffer());
+    return ctx.json(await c.imports.readAnki(user, bytes, { hadMedia: ctx.req.query('media') === '1' }));
   });
 
   app.patch('/api/studio/creator', async (ctx) => ctx.json({ creator: await c.decks.updateCreator(member(ctx), await ctx.req.json().catch(() => ({}))) }));
@@ -392,7 +416,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     admin(ctx);
     const body = parseOrThrow(
       z.object({ targetType: z.enum(['deck', 'card']), targetId: z.string(), status: z.enum(MODERATION_STATUSES as [ModerationStatus, ...ModerationStatus[]]) }),
-      await ctx.req.json().catch(() => ({}))
+      await ctx.req.json().catch(() => ({})),
     );
     await c.moderation.setStatus(body.targetType, body.targetId, body.status);
     return ctx.json({ ok: true });

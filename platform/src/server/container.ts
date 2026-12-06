@@ -13,6 +13,7 @@ import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressS
 import { localMediaStore, mockGoogleProvider } from './adapters/local';
 import { createAuthService } from './services/auth';
 import { createDeckService } from './services/decks';
+import { createImportService } from './services/imports';
 import { createModerationService } from './services/moderation';
 import { createProgressService } from './services/progress';
 import { createHousekeeping } from './services/housekeeping';
@@ -62,6 +63,7 @@ export function createContainer(opts: ContainerOptions) {
     baseDomain: opts.baseDomain ?? 'localhost',
     auth: createAuthService(stores.users, stores.creators),
     decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter }),
+    imports: createImportService({ limiter }),
     moderation: createModerationService({ decks: stores.decks, creators: stores.creators, reports: stores.reports, limiter }),
     progress: createProgressService({ decks: stores.decks, progress: stores.progress }),
     dashboard: createDashboardService({ decks: stores.decks, progress: stores.progress, settings: stores.settings }),
