@@ -123,7 +123,8 @@ export function DocsPage() {
             <pre>
               <code>{'term | meaning | reading | example | example translation | meaning 2 | writing prompt\n물 | पानी | mul | 물 좀 주세요. | थोड़ा पानी दीजिए। | water'}</code>
             </pre>
-            Only the first two columns are needed. Copying from a spreadsheet works too (tabs instead of |).
+            Only the first two columns are needed. Copying from a spreadsheet works too (tabs instead of |). In a Korean deck, <b>Add it automatically</b> fills in the romanization of every word that
+            has none (the official Revised Romanization, sound changes included: 백마 becomes baengma). Glance over names and loanwords.
           </li>
           <li>You get the code right away. Share it in your video or class.</li>
           <li>Open the deck to change rules, branding (logo, title, note, badge, color), words and settings. Learners get the changes on their next session.</li>
@@ -150,7 +151,7 @@ export function DocsPage() {
         <p>
           You then see <b>What each column holds</b>, already filled in from the column names (Word, Meaning, Romanization, Example …) or, without names, from the scripts it finds: a column in Hangul
           is the word. Change any column, check the preview, and create the deck. The deck languages are guessed the same way. HTML from Anki (bold, line breaks, <code>&amp;nbsp;</code>) is cleaned
-          out; tags become the word's topic.
+          out; tags become the word's topic. For a Korean deck, words without a romanization get one automatically; untick <b>Add romanization</b> to leave them empty.
         </p>
         <p>
           A deck holds up to 2,000 words. A longer file becomes several decks, “Title (1 of 3)” and so on, each with its own code. Rows with no word or no meaning are skipped and listed, and fields
@@ -265,6 +266,14 @@ export function DocsPage() {
           </li>
           <li>
             <b>Strict:</b> type it exactly, accents and all. No tiles.
+          </li>
+          <li>
+            <b>Letter by letter:</b> after a wrong or almost-right answer, the word is shown with the wrong, missing and extra letters marked, and a short note says what differs. In Korean the note
+            looks inside the syllable block: “방 (you wrote 밤): final consonant ㅇ, not ㅁ”.
+          </li>
+          <li>
+            <b>Keyboard still on English?</b> In Korean decks, letters typed on an English layout are read the way a Korean (2-set) keyboard would type them: <code>rkqkd</code> counts as 가방.
+            Romanization (<code>gabang</code>) does not count: the task is to write Hangul.
           </li>
           <li>
             <b>Self-check:</b> write on paper, then compare.

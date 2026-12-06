@@ -7,6 +7,8 @@ import { api, LANGUAGES, mediaUrl } from '../api';
 import { useSession } from '../session';
 import { BrandBar, brandStyle, Choice, ErrorNote, Spinner, StatusBadge, Toggle } from '../components/ui';
 import { mergeBranding } from '../../core/branding';
+import { RomanizeButton } from '../components/RomanizeButton';
+import { romanizable } from '../korean';
 
 type Tab = 'share' | 'rules' | 'cards' | 'branding' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
@@ -395,7 +397,8 @@ function CardsTab({ deck, cards, onSaved }: { deck: Deck; cards: Card[]; onSaved
             </a>
           </div>
         </div>
-        <textarea className="input font-mono text-sm" rows={14} value={text} onChange={(e) => setText(e.target.value)} lang={deck.targetLang} />
+        <textarea className="input font-mono text-sm" rows={14} value={text} onChange={(e) => setText(e.target.value)} lang={deck.targetLang} aria-label="Words, one per line" />
+        {romanizable(deck.targetLang) && <RomanizeButton text={text} onChange={setText} />}
         <p className="text-sm text-slate-600">
           {parsed.cards.length} words
           {parsed.errors.length > 0 && (

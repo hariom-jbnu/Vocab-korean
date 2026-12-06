@@ -7,7 +7,9 @@ import { api, LANGUAGES } from '../api';
 import { useSession } from '../session';
 import { ErrorNote, Spinner } from '../components/ui';
 import { ACCEPT, readImportFile } from '../importer/readFile';
-import { ImportPanel, startImport, useImportResult, type ImportState } from '../importer/ImportPanel';
+import { ImportPanel, needsRomanizer, startImport, useImportResult, type ImportState } from '../importer/ImportPanel';
+import { RomanizeButton } from '../components/RomanizeButton';
+import { romanizable, useRomanizer } from '../korean';
 
 /** The language of one column, from its script; Latin text is taken as English. */
 function columnLang(state: ImportState, role: FieldRole): string | undefined {
@@ -47,7 +49,8 @@ export function NewDeckPage() {
   const [reading, setReading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const parsed = useMemo(() => parseCardText(text), [text]);
-  const importResult = useImportResult(imported);
+  const romanizer = useRomanizer(needsRomanizer(imported, targetLang));
+  const importResult = useImportResult(imported, romanizer);
   const script = defaultScriptMeta(targetLang);
 
   if (loading) return <Spinner />;
@@ -104,7 +107,7 @@ export function NewDeckPage() {
     }
   }
 
-  const ready = imported ? !!importResult && !importResult.problem : parsed.errors.length === 0;
+  const ready = imported ? !!importResult && !importResult.problem && (!needsRomanizer(imported, targetLang) || !!romanizer) : parsed.errors.length === 0;
   const parts = importResult?.parts.length ?? 1;
 
   const langSelect = (value: string, set: (v: string) => void, allowNone = false) => (
@@ -194,6 +197,7 @@ export function NewDeckPage() {
               lang={targetLang}
               aria-label="Words, one per line"
             />
+            {romanizable(targetLang) && <RomanizeButton text={text} onChange={setText} />}
             <p className="text-sm text-slate-600">
               {parsed.cards.length} words ready
               {parsed.errors.length > 0 && (

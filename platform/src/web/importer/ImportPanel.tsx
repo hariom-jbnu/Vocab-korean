@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { MAX_CARDS } from '../../core/cardText';
 import { chunkCards, FIELD_ROLES, guessMapping, mappingProblem, MAX_IMPORT_PARTS, ROLE_LABELS, tableToCards, type FieldRole, type ImportedCard, type Mapping } from '../../core/importers/table';
 import type { ImportSource } from './readFile';
+import { romanizable, useRomanizer, type Romanizer } from '../korean';
 
 /** Keep each create request well under the server's 4 MB JSON limit. */
 const MAX_REQUEST_BYTES = 3 * 1024 * 1024;
@@ -16,11 +17,16 @@ export interface ImportState {
   source: ImportSource;
   tableIndex: number;
   mapping: Mapping;
+  /** Fill missing readings with automatic romanization (Korean decks). */
+  romanize: boolean;
 }
 
 export function startImport(source: ImportSource): ImportState {
-  return { source, tableIndex: 0, mapping: guessMapping(source.tables[0]) };
+  return { source, tableIndex: 0, mapping: guessMapping(source.tables[0]), romanize: true };
 }
+
+/** Whether this import waits for the romanizer to load before it can be created. */
+export const needsRomanizer = (state: ImportState | null, targetLang: string) => !!state?.romanize && romanizable(targetLang);
 
 export interface ImportResult {
   /** Cards split into decks of at most 2,000 (and 3 MB). */
@@ -29,27 +35,39 @@ export interface ImportResult {
   problem: string | null;
 }
 
-/** Cards and deck parts for the current mapping. */
-export function useImportResult(state: ImportState | null) {
+/** Cards and deck parts for the current mapping. `romanizer` fills missing readings when given. */
+export function useImportResult(state: ImportState | null, romanizer: Romanizer | null = null) {
   return useMemo(() => {
     if (!state) return null;
     const table = state.source.tables[state.tableIndex];
     const converted = tableToCards(table, state.mapping);
+    const missingReadings = converted.cards.filter((c) => !c.reading).length;
+    let romanized = 0;
+    if (romanizer && state.romanize && missingReadings) {
+      converted.cards = converted.cards.map((c) => {
+        const reading = c.reading ? undefined : romanizer(c.term);
+        if (!reading) return c;
+        romanized++;
+        return { ...c, reading };
+      });
+    }
     const parts = chunkCards(converted.cards, MAX_CARDS, MAX_REQUEST_BYTES, bytesOf);
     let problem = mappingProblem(state.mapping);
     if (!problem && !converted.cards.length) problem = 'No row has both a word and a meaning. Check the columns below.';
     if (!problem && parts.length > MAX_IMPORT_PARTS) problem = `This makes ${parts.length} decks, and you can create ${MAX_IMPORT_PARTS} an hour. Split the file and import the rest later.`;
-    return { table, converted, parts, problem };
-  }, [state]);
+    return { table, converted, parts, problem, missingReadings, romanized };
+  }, [state, romanizer]);
 }
 
 const sample = (rows: string[][], col: number) => rows.find((r) => r[col]?.trim())?.[col] ?? '';
 
 export function ImportPanel({ state, onChange, onClear, targetLang, title }: { state: ImportState; onChange: (s: ImportState) => void; onClear: () => void; targetLang: string; title: string }) {
-  const result = useImportResult(state)!;
+  const canRomanize = romanizable(targetLang);
+  const romanizer = useRomanizer(canRomanize && state.romanize);
+  const result = useImportResult(state, romanizer)!;
   const [showSkipped, setShowSkipped] = useState(false);
   const { source } = state;
-  const { table, converted, parts, problem } = result;
+  const { table, converted, parts, problem, missingReadings, romanized } = result;
   const setRole = (col: number, role: FieldRole) => {
     const mapping = [...state.mapping];
     // A role sits on one column: choosing it here frees the column that had it.
@@ -120,6 +138,18 @@ export function ImportPanel({ state, onChange, onClear, targetLang, title }: { s
           })}
         </div>
       </fieldset>
+
+      {canRomanize && missingReadings > 0 && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={state.romanize} onChange={(e) => onChange({ ...state, romanize: e.target.checked })} />
+          <span>
+            Add romanization to the {fmt(missingReadings)} {missingReadings === 1 ? 'word' : 'words'} without it
+            <span className="block text-xs text-slate-500">
+              {state.romanize && romanized ? `Added to ${fmt(romanized)}. ` : ''}Automatic, following the official Revised Romanization; you can correct any word after the import.
+            </span>
+          </span>
+        </label>
+      )}
 
       {problem ? (
         <p className="text-sm text-red-700" role="alert">

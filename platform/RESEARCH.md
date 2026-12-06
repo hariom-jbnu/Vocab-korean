@@ -56,6 +56,9 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 
 - The repository already holds a curated 2,000-word Korean list with romanization, Hindi and English meanings and two example sentences per word (`data/plan/*.txt`). Shipping it as built-in decks makes the local platform useful on day one.
 - `es-hangul` (Toss) offers romanization and jamo disassembly, useful to fill a missing reading and to give letter-level feedback.
+- Measured (cycle 10): es-hangul 2.4's `romanize` matches 1,924 of the 2,000 curated readings (96.2 %). It applies the official sound changes (백마 → baengma, 같이 → gachi), and writes -하다 verbs by pronunciation (sijakada). Its ㄴ-insertion guess misfires on some words (월요일 → wollyoil). Hence: offered to teachers as a button and an import option, never applied silently.
+- Letter-level feedback works best aligned (edit-distance backtrace) rather than position by position: one missing syllable would otherwise mark every later syllable wrong. Inside a syllable, naming the part (first consonant, vowel, final consonant) gives a learner something to fix; ㅐ/ㅔ and ㅙ/ㅚ/ㅞ are pointed out as sound-alikes because even native speakers mix them up.
+- Many learners practise on a laptop with the keyboard still on English. Reading those keys as 2-set Korean (`rkqkd` → 가방) and saying so is kinder than marking the answer wrong; plain romanization still does not count, because the task is to write Hangul.
 
 ## 8. Packaging and running (Docker)
 
@@ -86,3 +89,5 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-06 | Debian slim Node image, not Alpine or distroless | Prebuilt `better-sqlite3`; a shell for the first-start script and `exec` debugging |
 | 2026-12-06 | No default admin in production images; `admin promote` command instead | A known password on a public server is the classic mistake; sample data stays opt-in (`SEED_DEMO`) |
 | 2026-12-06 | Plain `docker build` in CI, no third-party build actions | Fewer moving parts; the build takes under 30 s without a cache |
+| 2026-12-06 | es-hangul for romanization and 2-set key reading, loaded on demand | Proven library (Toss) for the hard parts (sound changes, IME composition); a lazy 7 KB chunk keeps it off pages that do not need it |
+| 2026-12-06 | Automatic romanization is a teacher action, not a silent fill at save time | 96 % agreement is good, not perfect; the teacher sees and can correct each reading, and stored data stays explicit |

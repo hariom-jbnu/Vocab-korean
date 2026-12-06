@@ -6,12 +6,19 @@
  * special handling (Hangul compares by letter inside each syllable block).
  */
 import type { ScriptMeta } from '../types';
+import { diffNotes, diffUnits, explainLetter, explainSyllable, type SpellingDiff } from './diff';
 import { editDistance, normalizeHangul, toJamo } from './hangul';
+
+export type { DiffKind, DiffPart, SpellingDiff } from './diff';
 
 export interface TypedResult {
   correct: boolean;
   /** Off by one letter: counted as a small slip, not a miss. */
   nearMiss: boolean;
+  /** The keyboard was on English letters; this is what those keys spell in Hangul (rkqkd -> 가방). */
+  readAs?: string;
+  /** Typed in another script than the deck's words (romanization for a Hangul word). */
+  wrongScript?: boolean;
 }
 
 export interface ScriptAdapter {
@@ -20,6 +27,8 @@ export interface ScriptAdapter {
   normalize(text: string, strict: boolean): string;
   /** Compare a typed answer with the expected one. */
   compare(expected: string, typed: string, strict: boolean): TypedResult;
+  /** Line a typed answer up against the expected one and explain the differences. */
+  explain(expected: string, typed: string, strict: boolean): SpellingDiff;
   /** Building blocks for tap-to-write tiles: syllables for Hangul, letters elsewhere. */
   units(text: string): string[];
   /** How much two terms look or sound alike, roughly 0 to 4. Used to pick hard wrong options. */
@@ -42,10 +51,25 @@ const answerVariants = (expected: string) =>
   // "to see, to watch" accepts either; a note in brackets is not required.
   [expected, ...expected.split(/[,;/]/)].map((s) => s.replace(/\(.*?\)/g, '').trim()).filter(Boolean);
 
+/** The accepted form nearest to what was typed, to explain against. */
+function closestVariant(expected: string, distance: (variant: string) => number): string {
+  let best = expected;
+  let bestD = Infinity;
+  for (const v of answerVariants(expected)) {
+    const d = distance(v);
+    if (d < bestD) [best, bestD] = [v, d];
+  }
+  return best;
+}
+
 function genericAdapter(meta: ScriptMeta): ScriptAdapter {
   const fold = ACCENT_FOLD_SCRIPTS.has(meta.script);
   const normalize = (text: string, strict: boolean) => {
-    let t = text.normalize('NFC').replace(/[\s​]+/g, ' ').trim().replace(/[.!?。！？]+$/u, '');
+    let t = text
+      .normalize('NFC')
+      .replace(/[\s​]+/g, ' ')
+      .trim()
+      .replace(/[.!?。！？]+$/u, '');
     if (!strict && !meta.caseSensitive) t = t.toLowerCase();
     if (!strict && fold) t = t.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
     return t;
@@ -64,6 +88,13 @@ function genericAdapter(meta: ScriptMeta): ScriptAdapter {
         if (!strict && g.length >= 3) best = Math.min(best, graphemeDistance(g, graphemes(got)));
       }
       return { correct: false, nearMiss: best === 1 };
+    },
+    explain(expected, typed, strict) {
+      const got = normalize(typed, true);
+      const variant = closestVariant(expected, (v) => graphemeDistance(graphemes(normalize(v, strict)), graphemes(normalize(typed, strict))));
+      const display = variant.normalize('NFC').replace(/\s+/g, ' ').trim();
+      const parts = diffUnits(graphemes(display), graphemes(got), (a, b) => normalize(a, strict) === normalize(b, strict), true);
+      return { parts, notes: diffNotes(parts, strict ? explainLetter : () => null) };
     },
     units: (text) => graphemes(text.replace(/\s+/g, '')),
     lookAlike(a, b) {
@@ -88,19 +119,56 @@ export function graphemeDistance(a: readonly string[], b: readonly string[]): nu
   return prev[b.length];
 }
 
+const hangulText = (text: string) => normalizeHangul(text).replace(/[.!?]+$/, '');
+
+function compareHangul(expected: string, typed: string): TypedResult {
+  const got = hangulText(typed);
+  if (!got) return { correct: false, nearMiss: false };
+  let best = Infinity;
+  for (const v of answerVariants(expected)) {
+    const want = normalizeHangul(v);
+    if (want === got) return { correct: true, nearMiss: false };
+    best = Math.min(best, editDistance(toJamo(want), toJamo(got)));
+  }
+  return { correct: false, nearMiss: best === 1 };
+}
+
+/** Only Latin letters: maybe Korean typed with the keyboard still on English. */
+const LATIN_KEYS = /^[A-Za-z][A-Za-z\s]*$/;
+
+/**
+ * Reads Latin keys the way a Korean 2-set keyboard types them (rkqkd -> 가방).
+ * Set on demand (the web app loads es-hangul only for Korean writing rounds),
+ * so pages that never need it do not download it.
+ */
+let readKoreanKeys: ((keys: string) => string) | null = null;
+export function setKoreanKeyboard(convert: ((keys: string) => string) | null): void {
+  readKoreanKeys = convert;
+}
+
 const hangulAdapter: ScriptAdapter = {
   id: 'hangul',
-  normalize: (text) => normalizeHangul(text).replace(/[.!?]+$/, ''),
+  normalize: hangulText,
   compare(expected, typed) {
-    const got = normalizeHangul(typed).replace(/[.!?]+$/, '');
-    if (!got) return { correct: false, nearMiss: false };
-    let best = Infinity;
-    for (const v of answerVariants(expected)) {
-      const want = normalizeHangul(v);
-      if (want === got) return { correct: true, nearMiss: false };
-      best = Math.min(best, editDistance(toJamo(want), toJamo(got)));
-    }
-    return { correct: false, nearMiss: best === 1 };
+    const direct = compareHangul(expected, typed);
+    const keys = typed.trim();
+    if (direct.correct || !LATIN_KEYS.test(keys) || LATIN_KEYS.test(expected.trim())) return direct;
+    // Same keys on a Korean (2-set) keyboard: rkqkd -> 가방. Accept it, and say so.
+    const readAs = readKoreanKeys?.(keys);
+    const viaLayout = readAs ? compareHangul(expected, readAs) : null;
+    if (readAs && viaLayout && (viaLayout.correct || viaLayout.nearMiss)) return { ...viaLayout, readAs };
+    return { ...direct, wrongScript: true };
+  },
+  explain(expected, typed) {
+    const got = hangulText(typed);
+    const variant = closestVariant(expected, (v) => editDistance(toJamo(normalizeHangul(v)), toJamo(got)));
+    const display = variant
+      .normalize('NFC')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[.!?]+$/, '');
+    const parts = diffUnits([...display], [...got], (a, b) => a === b);
+    return { parts, notes: diffNotes(parts, explainSyllable) };
   },
   units: (text) => [...normalizeHangul(text)],
   lookAlike(a, b) {

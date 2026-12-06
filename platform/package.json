@@ -33,6 +33,7 @@
     "@hono/node-server": "^1.19.19",
     "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.45.4",
+    "es-hangul": "^2.4.0",
     "fflate": "^0.8.3",
     "hono": "^4.13.19",
     "papaparse": "^5.7.1",

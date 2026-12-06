@@ -37,6 +37,10 @@ test.describe('teacher', () => {
     await expect(exampleSelect).toHaveValue('example');
     await exampleSelect.selectOption('ignore');
     await exampleSelect.selectOption('example');
+    // No romanization column: it is added automatically (on by default for Korean).
+    await expect(page.getByLabel(/Add romanization to the 3 words without it/)).toBeChecked();
+    await expect(page.getByText('Added to 3.')).toBeVisible();
+    await expect(page.getByText('· mul')).toBeVisible();
     expect(await a11yProblems(page)).toEqual([]);
     await page.getByRole('button', { name: 'Create deck and get a code' }).click();
     await expect(page).toHaveURL(/created=1/);
@@ -45,7 +49,8 @@ test.describe('teacher', () => {
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download CSV' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^my-words-[A-Z2-9]{4}\.csv$/);
     const text = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString('utf8'));
-    expect(text).toContain('물,water,,,,,물 좀 주세요.');
+    expect(text).toContain('물,water,mul,,,,물 좀 주세요.');
+    expect(text).toContain('친구,friend,chingu');
   });
 
   test('sets a deck memory rule', async ({ page }) => {

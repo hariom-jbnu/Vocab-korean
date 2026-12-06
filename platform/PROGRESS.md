@@ -30,9 +30,26 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 7 | OpenAPI spec + API reference page | done |
 | 8 | Playwright end-to-end tests in CI | done |
 | 9 | Docker image + compose, backup/restore docs | done |
-| 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
+| 10 | Korean extras: auto romanization, jamo-level typing feedback | done |
 
 ## Log
+
+### Cycle 10: Korean writing help and automatic romanization (done)
+
+**Research**
+- `es-hangul` 2.4 (Toss, MIT) has Revised Romanization with the official sound changes, and reads keys typed on an English layout as a Korean 2-set keyboard would (`rkqkd` → 가방). Its romanization agrees with **1,924 of the 2,000** hand-written readings in `data/plan` (96.2 %). The differences: -하다 verbs (`sijakada` by the rules vs. `sijakhada` in the list, both seen in textbooks), and a few real slips where it adds an ㄴ sound (`월요일` → `wollyoil`, `군인` → `gunnin`). Good as a starting point a teacher glances over; not good enough to overwrite readings silently.
+
+**Changed**
+- **Letter by letter**: a wrong or almost-right typed answer now shows the word with wrong, missing and extra letters marked (colour plus underline style, legend, and notes for screen readers), aligned by edit distance rather than by position, so one missing syllable no longer marks the rest of the word wrong. Korean notes look inside the block: “방 (you wrote 밤): final consonant ㅇ, not ㅁ”, “학 (you wrote 하): add the final consonant ㄱ”, with a note when ㅐ/ㅔ-type vowels that sound alike are swapped. Other scripts get the same view, plus “mind the accent” in strict mode. Spaces in Korean answers are shown but not graded, as before. (`src/core/script/diff.ts`, `ScriptAdapter.explain`.)
+- **Keyboard still on English**: in Korean decks, Latin letters are read as 2-set keys; if that spells the word (or is one letter off), it counts and the feedback says “read as 가방: your keyboard was on English letters”. Romanization or other Latin text gets a hint to switch the keyboard or tap the tiles. A deck word that is itself in Latin letters (“TV”) is compared as typed.
+- **Automatic romanization**: “N words have no romanization. Add it automatically” under the word list of Korean decks (new and edit), and an “Add romanization” option (on by default) in the import step when the file has no romanization for some words. Readings that would not fit a card (120 characters) are left empty.
+- es-hangul is loaded on demand (a 7 KB gzip chunk): only Korean writing rounds and teachers using romanization download it.
+
+**Tested**
+- Unit: alignment, Hangul block notes (first consonant, vowel, final added/removed/changed, look-alike vowels), missing/extra/space handling, keyboard reading before and after the reader loads, Latin accents and missing spaces, nearest accepted answer, romanization and the card-text filler (tabs, notes, existing readings kept).
+- 181 unit tests pass. Browser (2 new tests, 15 total): an extra syllable is marked and explained (axe clean); the right word typed on an English layout is accepted and explained; Latin junk gets the keyboard hint; a teacher fills romanization in one click and it is saved; the CSV import test now checks that romanization is added and exported.
+
+**Next**: 5b (Anki audio import) or 6b (FSRS optimizer), whichever is ready first.
 
 ### Cycle 9: Docker image, compose file, admin command, backup and restore (done)
 

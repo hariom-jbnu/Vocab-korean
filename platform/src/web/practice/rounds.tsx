@@ -7,8 +7,9 @@ import { buildQuestion, gradeChoice, gradeSelf, gradeTyped, type Outcome, type Q
 import type { ScriptAdapter } from '../../core/script';
 import type { Grade } from '../../core/srs';
 import type { Card, PracticeDeck } from '../../core/types';
-import { Feedback, SpeakButton, Term, shuffle, useKeys, useSpeaker } from './shared';
+import { Feedback, SpeakButton, SpellingFeedback, Term, shuffle, useKeys, useSpeaker } from './shared';
 import { wait } from './speech';
+import { loadKoreanKeyboard } from '../korean';
 
 export interface RoundProps {
   card: Card;
@@ -447,11 +448,14 @@ function makeTiles(card: Card, all: readonly Card[], adapter: ScriptAdapter): st
 function TypedWriting({ card, data, adapter, strict, onDone }: Pick<RoundProps, 'card' | 'data' | 'adapter' | 'onDone'> & { strict: boolean }) {
   const { deck } = data;
   const [typed, setTyped] = useState('');
-  const [result, setResult] = useState<{ outcome: Outcome; grade: Grade; ms: number }>();
+  const [result, setResult] = useState<{ outcome: Outcome; grade: Grade; ms: number; readAs?: string; wrongScript?: boolean }>();
   const tiles = useMemo(() => (strict ? [] : makeTiles(card, data.cards, adapter)), [card.id]);
   const [used, setUsed] = useState<number[]>([]);
   const t0 = useRef(Date.now());
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (adapter.id === 'hangul') void loadKoreanKeyboard();
+  }, [adapter.id]);
 
   const check = (e?: FormEvent) => {
     e?.preventDefault();
@@ -459,7 +463,7 @@ function TypedWriting({ card, data, adapter, strict, onDone }: Pick<RoundProps, 
     if (!typed.trim()) return setResult({ outcome: 'dontKnow', grade: gradeTyped('dontKnow', ms), ms });
     const r = adapter.compare(card.term, typed, strict);
     const outcome: Outcome = r.correct ? 'right' : r.nearMiss ? 'near' : 'wrong';
-    setResult({ outcome, grade: gradeTyped(outcome, ms), ms });
+    setResult({ outcome, grade: gradeTyped(outcome, ms), ms, readAs: r.readAs, wrongScript: r.wrongScript });
   };
   const giveUp = () => setResult({ outcome: 'dontKnow', grade: gradeTyped('dontKnow', Date.now() - t0.current), ms: Date.now() - t0.current });
   useKeys((k) => {
@@ -475,9 +479,25 @@ function TypedWriting({ card, data, adapter, strict, onDone }: Pick<RoundProps, 
         deck={deck}
         extra={
           typed.trim() ? (
-            <p className="text-sm text-slate-600">
-              You wrote: <b lang={deck.targetLang}>{typed}</b>
-            </p>
+            <div className="space-y-3">
+              <p className="text-sm text-slate-600">
+                You wrote: <b lang={deck.targetLang}>{typed}</b>
+                {result.readAs && (
+                  <>
+                    {' '}
+                    (read as <b lang={deck.targetLang}>{result.readAs}</b>: your keyboard was on English letters)
+                  </>
+                )}
+              </p>
+              {result.wrongScript && (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  This word is written in Korean letters (Hangul). Next time, switch your keyboard to Korean (2-set){strict ? '' : ' or tap the letter tiles'}.
+                </p>
+              )}
+              {result.outcome !== 'right' && !result.wrongScript && (
+                <SpellingFeedback diff={adapter.explain(card.term, result.readAs ?? typed, strict)} lang={deck.targetLang} dir={deck.scriptMeta.direction} />
+              )}
+            </div>
           ) : null
         }
         onContinue={() => onDone(result.outcome, result.grade, result.ms)}
