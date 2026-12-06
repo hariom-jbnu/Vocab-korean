@@ -14,6 +14,7 @@ const SECTIONS = [
   ['accounts', 'Accounts and sign-in'],
   ['safety', 'Reports and moderation'],
   ['data', 'How data is stored'],
+  ['api', 'API'],
   ['scaling', 'Going to production'],
 ] as const;
 
@@ -343,6 +344,13 @@ export function DocsPage() {
         <p>
           Any language works because nothing is tied to Korean: a deck says which language it teaches and how that language is written (<code>script_meta</code>: script code like Hang, Latn, Deva or
           Jpan, left-to-right or right-to-left, and what the reading aid is called). The script decides how typed answers are compared and how letter tiles are cut.
+        </p>
+
+        <h2 id="api">API</h2>
+        <p>
+          Everything the site does goes through a small JSON API. The <Link to="/docs/api">API reference</Link> lists every route, who may call it, and the exact fields it accepts. It is built from
+          the running server's OpenAPI 3.1 document (<a href="/api/openapi.json">/api/openapi.json</a>), which you can import into Postman, Insomnia or Bruno. A test keeps the document and the server
+          in step.
         </p>
 
         <h2 id="scaling">Going to production</h2>

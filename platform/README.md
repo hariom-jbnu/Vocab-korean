@@ -120,6 +120,10 @@ All optional. Copy `.env.example` to `.env` to change them. They are checked whe
 | `HOUSEKEEPING_MINUTES` | `60` | How often expired sessions and old rate-limit rows are pruned |
 | `GOOGLE_PROVIDER` | `mock` | Pretend-Google page locally |
 
+## API
+
+Every route is described in an OpenAPI 3.1 document at `/api/openapi.json` (import it into Postman, Insomnia or Bruno) and rendered at http://localhost:5173/docs/api. Request bodies come from the same zod schemas the server validates with, and a test fails if a route is added without being described.
+
 ## Production readiness
 
 - **Security headers** on every response: a Content Security Policy (only our own scripts), `X-Frame-Options`, `nosniff`, a referrer policy, and HSTS when served over https.

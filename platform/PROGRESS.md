@@ -27,12 +27,28 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 5b | Import Anki audio (media index, quota) | planned |
 | 6 | FSRS: per-deck desired retention, leech warning, paused words | done |
 | 6b | Per-learner FSRS optimizer (needs `@open-spaced-repetition/binding`, Node 24) | planned |
-| 7 | OpenAPI spec + API reference page | in progress |
-| 8 | Playwright end-to-end tests in CI | planned |
+| 7 | OpenAPI spec + API reference page | done |
+| 8 | Playwright end-to-end tests in CI | in progress |
 | 9 | Docker image + compose, backup/restore docs | planned |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 7: OpenAPI 3.1 document and API reference (done)
+
+**Changed**
+- `server/http/openapi.ts`: every route described once (tag, summary, who may call it, query parameters, status codes). Request bodies are converted from the same zod schemas the server validates with (`z.toJSONSchema`, zod 4 built-in), so the document cannot drift from what is accepted. Cookie session as the security scheme; shared `Error` schema, `401` and `500` responses.
+- `GET /api/openapi.json` (built once at start-up, cached 5 minutes).
+- Inline request schemas moved from `app.ts` to `server/http/schemas.ts`; the answer schema gained field descriptions.
+- `/docs/api` page: the reference rendered from the live document: sections per tag, collapsible endpoints with access badge, parameters and body-field tables (nested `cards[].term` one level), responses, and a download link for Postman/Insomnia/Bruno. Footer link "API"; Manual section "API".
+- Dev dependency `@seriousme/openapi-schema-validator` (MIT, Ajv-based) for the test.
+
+**Tested**
+- 165 tests (4 new): the document lists exactly the routes the app registers (both directions, no duplicates), it validates as OpenAPI 3.1, every operation has a success response and the shared 500, request bodies match the zod schemas (required fields, enums, descriptions), and it is served as JSON.
+- The first browser run caught a real bug the validator did not: operations had no `responses` (3.1 makes them optional), which crashed the page. Fixed, and the test now requires them.
+- Headless Chromium on the production build: 38 endpoints render, the create-deck body table shows 40 rows with nested card fields, no overflow at 375 px, no console errors.
+
+**Next**: cycle 8, Playwright end-to-end tests in CI.
 
 ### Cycle 6: per-deck memory target, leeches and paused words (done)
 

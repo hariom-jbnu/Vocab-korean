@@ -13,6 +13,7 @@ import { NewDeckPage } from './pages/NewDeck';
 import { EditDeckPage } from './pages/EditDeck';
 import { AdminPage } from './pages/Admin';
 import { DocsPage } from './pages/Docs';
+import { ApiReferencePage } from './pages/ApiReference';
 import { DashboardPage } from './pages/Dashboard';
 
 export function App() {
@@ -36,6 +37,7 @@ export function App() {
           <Route path="/studio/decks/:id" element={<EditDeckPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/docs" element={<DocsPage />} />
+          <Route path="/docs/api" element={<ApiReferencePage />} />
           <Route path="*" element={<CatchAll />} />
         </Routes>
       </main>
@@ -43,6 +45,10 @@ export function App() {
         Local prototype · data stays on this computer ·{' '}
         <Link to="/docs" className="underline">
           Manual
+        </Link>{' '}
+        ·{' '}
+        <Link to="/docs/api" className="underline">
+          API
         </Link>
       </footer>
     </div>

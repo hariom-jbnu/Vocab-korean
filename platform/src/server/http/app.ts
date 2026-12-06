@@ -13,13 +13,14 @@ import { HTTPException } from 'hono/http-exception';
 import { requestId, type RequestIdVariables } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import { codeProblem, normalizeCode } from '../../core/code';
 import { slugFromHost } from '../../core/tenant';
-import { MODERATION_STATUSES, REPORT_REASONS, SKILL_MODES, type ModerationStatus, type ReportReason, type SkillMode, type User } from '../../core/types';
+import { SKILL_MODES, type SkillMode, type User } from '../../core/types';
 import type { Container } from '../container';
 import { AuthError } from '../services/auth';
-import { DeckError, MAX_CARD_TEXT, parseOrThrow } from '../services/decks';
+import { DeckError, parseOrThrow } from '../services/decks';
+import { cardAudioSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
+import { buildOpenApi } from './openapi';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../adapters/local';
 import { APP_VERSION } from '../version';
@@ -198,6 +199,10 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     }
   });
 
+  /** The API described as OpenAPI 3.1 (built once; the API reference page reads it). */
+  const openApi = JSON.stringify(buildOpenApi(APP_VERSION));
+  app.get('/api/openapi.json', (ctx) => ctx.body(openApi, 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300' }));
+
   /** Settings the website needs, plus the creator subdomain this request came in on. */
   app.get('/api/config', (ctx) => ctx.json({ baseDomain: c.baseDomain, google: c.google.kind, tenant: slugFromHost(ctx.req.header('host') ?? '', c.baseDomain) }));
 
@@ -228,12 +233,10 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     return ctx.json({ user });
   });
 
-  const credentials = z.object({ username: z.string().max(64), password: z.string().max(200), displayName: z.string().max(60).optional() });
-
   app.post('/api/auth/register', async (ctx) => {
     const limit = await c.limiter.hit(`register:${clientKey(ctx)}`, 20, 60 * 60 * 1000);
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many sign-ups from here. Try again later.' });
-    const body = parseOrThrow(credentials, await ctx.req.json().catch(() => ({})));
+    const body = parseOrThrow(credentialsSchema, await ctx.req.json().catch(() => ({})));
     const s = await c.auth.register(body, ctx.get('user')?.id);
     setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
@@ -242,7 +245,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   app.post('/api/auth/login', async (ctx) => {
     const limit = await c.limiter.hit(`login:${clientKey(ctx)}`, 30, 15 * 60 * 1000);
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
-    const body = parseOrThrow(credentials, await ctx.req.json().catch(() => ({})));
+    const body = parseOrThrow(credentialsSchema, await ctx.req.json().catch(() => ({})));
     const s = await c.auth.login(body, ctx.get('user')?.id);
     setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
@@ -339,15 +342,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
 
   app.post('/api/reports', async (ctx) => {
     const user = await userOrGuest(ctx);
-    const body = parseOrThrow(
-      z.object({
-        targetType: z.enum(['deck', 'card']),
-        targetId: z.string(),
-        reason: z.enum(REPORT_REASONS as [ReportReason, ...ReportReason[]]),
-        note: z.string().max(500).optional(),
-      }),
-      await ctx.req.json().catch(() => ({})),
-    );
+    const body = parseOrThrow(reportSchema, await ctx.req.json().catch(() => ({})));
     const r = await c.moderation.report({ ...body, reporterId: user.id, reporterKey: `${user.id}:${clientKey(ctx)}` });
     return ctx.json({ ok: true, status: r.status });
   });
@@ -371,12 +366,12 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   });
 
   app.put('/api/studio/decks/:id/cards', async (ctx) => {
-    const body = parseOrThrow(z.object({ text: z.string().max(MAX_CARD_TEXT) }), await ctx.req.json().catch(() => ({})));
+    const body = parseOrThrow(cardTextSchema, await ctx.req.json().catch(() => ({})));
     return ctx.json({ cards: await c.decks.saveCardText(member(ctx), ctx.req.param('id'), body.text) });
   });
 
   app.put('/api/studio/decks/:id/cards/:cardId/audio', async (ctx) => {
-    const body = parseOrThrow(z.object({ mediaId: z.string().nullable() }), await ctx.req.json().catch(() => ({})));
+    const body = parseOrThrow(cardAudioSchema, await ctx.req.json().catch(() => ({})));
     return ctx.json({ cards: await c.decks.setCardAudio(member(ctx), ctx.req.param('id'), ctx.req.param('cardId'), body.mediaId ?? undefined) });
   });
 
@@ -432,10 +427,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
 
   app.post('/api/admin/status', async (ctx) => {
     admin(ctx);
-    const body = parseOrThrow(
-      z.object({ targetType: z.enum(['deck', 'card']), targetId: z.string(), status: z.enum(MODERATION_STATUSES as [ModerationStatus, ...ModerationStatus[]]) }),
-      await ctx.req.json().catch(() => ({})),
-    );
+    const body = parseOrThrow(statusSchema, await ctx.req.json().catch(() => ({})));
     await c.moderation.setStatus(body.targetType, body.targetId, body.status);
     return ctx.json({ ok: true });
   });

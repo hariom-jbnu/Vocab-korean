@@ -15,16 +15,17 @@ export const answerSchema = z.object({
   deckId: z.string(),
   cardId: z.string(),
   skill: z.enum(SKILL_MODES as [SkillMode, ...SkillMode[]]),
-  grade: z.number().int().min(1).max(4),
-  outcome: z.enum(['right', 'wrong', 'dontKnow', 'near']),
-  ms: z.number().int().min(0).max(3_600_000).optional(),
+  grade: z.number().int().min(1).max(4).describe('FSRS grade: 1 again, 2 hard, 3 good, 4 easy.'),
+  outcome: z.enum(['right', 'wrong', 'dontKnow', 'near']).describe('What happened; "near" is a one-letter slip.'),
+  ms: z.number().int().min(0).max(3_600_000).optional().describe('Time to answer, in milliseconds.'),
   /** Idempotency key: the browser's outbox may send the same answer again after a dropped connection. */
   clientId: z
     .string()
     .regex(/^[A-Za-z0-9_-]{8,64}$/)
-    .optional(),
+    .optional()
+    .describe('Idempotency key: the same answer sent twice is stored once.'),
   /** When the learner answered (answers sent later from the outbox keep their real time). */
-  at: z.iso.datetime({ offset: true }).optional(),
+  at: z.iso.datetime({ offset: true }).optional().describe('When the learner answered; clamped to the last 30 days and never in the future.'),
 });
 
 export const pauseSchema = z.object({ deckId: z.string(), cardId: z.string(), reason: z.enum(['leech', 'manual']).default('manual') });
