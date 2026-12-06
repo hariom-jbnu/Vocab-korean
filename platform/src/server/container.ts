@@ -9,7 +9,7 @@
  */
 import { join } from 'node:path';
 import { openDatabase } from './adapters/sqlite/db';
-import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteUserStore } from './adapters/sqlite/stores';
+import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteSettingsStore, sqliteUserStore } from './adapters/sqlite/stores';
 import { localMediaStore, mockGoogleProvider } from './adapters/local';
 import { createAuthService } from './services/auth';
 import { createDeckService } from './services/decks';
@@ -17,6 +17,7 @@ import { createModerationService } from './services/moderation';
 import { createProgressService } from './services/progress';
 import { createHousekeeping } from './services/housekeeping';
 import { createBackupService } from './services/backup';
+import { createDashboardService } from './services/dashboard';
 import { silentLogger, type Logger } from './logger';
 import type { GoogleProvider } from './ports';
 
@@ -42,6 +43,7 @@ export function createContainer(opts: ContainerOptions) {
     users: sqliteUserStore(db),
     progress: sqliteProgressStore(db),
     reports: sqliteReportStore(db),
+    settings: sqliteSettingsStore(db),
   };
   const limiter = sqliteRateLimiter(db);
   const maintenance = sqliteMaintenance(db, sqlite);
@@ -62,6 +64,7 @@ export function createContainer(opts: ContainerOptions) {
     decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter }),
     moderation: createModerationService({ decks: stores.decks, creators: stores.creators, reports: stores.reports, limiter }),
     progress: createProgressService({ decks: stores.decks, progress: stores.progress }),
+    dashboard: createDashboardService({ decks: stores.decks, progress: stores.progress, settings: stores.settings }),
     housekeeping: createHousekeeping({ maintenance, log }),
     backups: createBackupService({ maintenance, backupDir: opts.backupDir ?? join(opts.mediaDir, '..', 'backups'), mediaDir: opts.mediaDir, keep: opts.backupKeep ?? 14, log }),
   };

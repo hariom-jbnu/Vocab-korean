@@ -21,8 +21,8 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 |---|---|---|
 | 1 | Server hardening: config validation, pino logs + request id, secure headers + CSP, CSRF, body limits, SQLite pragmas, housekeeping, health/readiness, backup command | done |
 | 2 | Korean 2,000-word library as built-in decks (`npm run import:korean`) | done |
-| 3 | Learner dashboard: due now across decks, streak, daily goal, heatmap, forecast, memory stages, leeches | in progress |
-| 4 | Offline answer outbox with idempotency keys and retry | planned |
+| 3 | Learner dashboard: due now across decks, streak, daily goal, heatmap, forecast, memory stages, leeches | done |
+| 4 | Offline answer outbox with idempotency keys and retry | in progress |
 | 5 | Import CSV/TSV and Anki `.apkg`; export CSV | planned |
 | 6 | FSRS: per-deck desired retention, leech flag, optional per-learner optimizer | planned |
 | 7 | OpenAPI spec + API reference page | planned |
@@ -31,6 +31,24 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 3: My learning, the learner dashboard (done)
+
+**Changed**
+- `core/stats.ts` (pure): study days that end at 4 a.m. in the learner's own time zone (the browser sends its UTC offset), the forgiving streak ported from the Korean app (one missed day a week forgiven; best streak too), a 14-day forecast with overdue folded into today, memory stages from FSRS stability (learning < 1 day, young < 21, mature < 180, mastered), trouble words (missed in half their recent answers, or 8+ lapses = leech).
+- New `learner_settings` table (daily goal) and an `attempts (user_id, created_at)` index: migration `0001_dashboard.sql`. A guest's goal moves into the account on sign-up; an existing account keeps its own on sign-in.
+- `ProgressStore` gained `dueByDeck`, `dueByDay`, `answersByDay`, `bestStability`, `trouble` (grouped SQL, day buckets via SQLite date modifiers); answers now record their own time, so stats and the scheduler agree.
+- `services/dashboard.ts` + `GET /api/me/dashboard?tz=`, `GET/PATCH /api/me/settings`. A visitor without a session gets an empty view; no guest account is made just to look.
+- `/me` page "My learning": KPI tiles (reviews due, streak, goal meter with inline edit, words studied), deck list with per-skill due counts and a Review button to the busiest skill, forecast columns with hover/focus tooltips and a table view, memory-strength meter list, six-month heatmap, trouble words. Charts follow the dataviz rules: one hue per chart, an ordinal teal ramp validated with the palette script (monotone, light end 2.5:1 on white), no legend for single series, keyboard-focusable marks.
+- Home: "Welcome back" banner with due reviews, streak and today's answers.
+- Header links scroll sideways on phones instead of widening the page (it overflowed at 375 px before).
+- Manual: sections for the Korean library and My learning.
+
+**Tested**
+- 111 tests (19 new): study-day boundaries for India and New York, end of day, offsets clamped, streak (consecutive, kept until day ends, freeze, broken, best, minimum answers), forecast buckets, stages, trouble rule; dashboard service with a fake clock over a week of history (due per deck and skill, streak 4, activity per day, trouble word), hidden decks left out, goal validation, settings on sign-up/sign-in; HTTP: no guest created on look, data after practice, PATCH settings.
+- Headless Chromium (Asia/Kolkata) on the production build with 40 days of sample history: empty state for a new visitor, full dashboard for `demo` at 1280 px and 375 px, no horizontal overflow, no console errors.
+
+**Next**: cycle 4, the offline answer outbox.
 
 ### Cycle 2: the Korean 2,000-word library (done)
 
@@ -43,7 +61,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 - API responses over 1 KB are gzipped (the 2,000-word deck: about 1 MB down to well under 200 KB) and deck/creator pages send an ETag (304 on revalidation).
 
 **Tested**
-- 93 tests (19 new): parser edge cases, the real list (2,000 unique words, 29 parts, every word with reading and two translated examples, no topic run of 5+, stable order), import end to end, re-import keeping ids and progress, `parts: false`, code collision, HTTP fetch of KR2K, library account cannot sign in, gzip + 304.
+- 92 tests (19 new): parser edge cases, the real list (2,000 unique words, 29 parts, every word with reading and two translated examples, no topic run of 5+, stable order), import end to end, re-import keeping ids and progress, `parts: false`, code collision, HTTP fetch of KR2K, library account cannot sign in, gzip + 304.
 - Headless Chromium on the production build: home shows the library card, Start learning opens KR2K with a New word card (지금 / अभी / now with both sentences), recall-first question next; `/@korean` lists 30 decks; no console errors.
 
 **Next**: cycle 3, the learner dashboard.

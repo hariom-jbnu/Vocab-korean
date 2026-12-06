@@ -131,8 +131,18 @@ export const attempts = sqliteTable(
     ms: integer('ms'),
     createdAt: text('created_at').notNull(),
   },
-  (t) => [index('attempts_user_deck_idx').on(t.userId, t.deckId)]
+  (t) => [index('attempts_user_deck_idx').on(t.userId, t.deckId), index('attempts_user_time_idx').on(t.userId, t.createdAt)]
 );
+
+/** A learner's own preferences (guests too). */
+export const learnerSettings = sqliteTable('learner_settings', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Answers per day the learner aims for. */
+  dailyGoal: integer('daily_goal').notNull().default(20),
+  updatedAt: text('updated_at').notNull(),
+});
 
 export const reports = sqliteTable(
   'reports',

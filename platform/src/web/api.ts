@@ -31,7 +31,17 @@ export type CreatorPageData = {
 };
 export type QueueItem = Report & { targetTitle: string; deckCode?: string; targetStatus: ModerationStatus };
 
+import type { Dashboard as DashboardData } from '../core/dashboard';
+export type { DashboardData };
+export type { DashboardDeck } from '../core/dashboard';
+
+/** The browser's offset from UTC in minutes (India: -330), so days end at the learner's own 4 a.m. */
+export const tzOffset = () => new Date().getTimezoneOffset();
+
 export const api = {
+  dashboard: () => call<DashboardData>('GET', `/api/me/dashboard?tz=${tzOffset()}`),
+  updateSettings: (b: { dailyGoal?: number }) => call<{ settings: { dailyGoal: number } }>('PATCH', '/api/me/settings', b),
+
   config: () => call<{ baseDomain: string; google: 'mock' | 'google'; tenant: string | null }>('GET', '/api/config'),
   me: () => call<{ user: User | null; creator: Creator | null }>('GET', '/api/me'),
   guest: () => call<{ user: User }>('POST', '/api/auth/guest'),

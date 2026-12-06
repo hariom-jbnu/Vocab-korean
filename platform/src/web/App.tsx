@@ -12,6 +12,7 @@ import { NewDeckPage } from './pages/NewDeck';
 import { EditDeckPage } from './pages/EditDeck';
 import { AdminPage } from './pages/Admin';
 import { DocsPage } from './pages/Docs';
+import { DashboardPage } from './pages/Dashboard';
 
 export function App() {
   const { tenant, loading } = useSession();
@@ -27,6 +28,7 @@ export function App() {
           <Route path="/" element={loading ? null : tenantHome ? <CreatorPage slug={tenant} /> : <HomePage />} />
           <Route path="/p/:code" element={<DeckPage />} />
           <Route path="/p/:code/:mode" element={<PracticePage />} />
+          <Route path="/me" element={<DashboardPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/studio" element={<StudioPage />} />
           <Route path="/studio/new" element={<NewDeckPage />} />
@@ -37,7 +39,10 @@ export function App() {
         </Routes>
       </main>
       <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        Local prototype · data stays on this computer · <Link to="/docs" className="underline">Manual</Link>
+        Local prototype · data stays on this computer ·{' '}
+        <Link to="/docs" className="underline">
+          Manual
+        </Link>
       </footer>
     </div>
   );
@@ -53,7 +58,11 @@ function CatchAll() {
     <div className="card text-center">
       <h1 className="text-xl font-bold">Page not found</h1>
       <p className="mt-2 text-slate-600">
-        Looking for a deck? <Link to="/" className="text-brand underline">Enter its 4-character code</Link>.
+        Looking for a deck?{' '}
+        <Link to="/" className="text-brand underline">
+          Enter its 4-character code
+        </Link>
+        .
       </p>
     </div>
   );
@@ -62,7 +71,7 @@ function CatchAll() {
 function Header() {
   const { user, refresh } = useSession();
   const navigate = useNavigate();
-  const link = ({ isActive }: { isActive: boolean }) => `rounded-lg px-2.5 py-1.5 text-sm ${isActive ? 'bg-slate-100 font-semibold' : 'text-slate-600 hover:bg-slate-100'}`;
+  const link = ({ isActive }: { isActive: boolean }) => `shrink-0 rounded-lg px-2.5 py-1.5 text-sm ${isActive ? 'bg-slate-100 font-semibold' : 'text-slate-600 hover:bg-slate-100'}`;
   const member = user?.kind === 'member';
 
   async function logout() {
@@ -73,26 +82,32 @@ function Header() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center gap-1 px-4 py-2.5">
-        <Link to="/" className="mr-2 flex items-center gap-2 font-bold">
+      <div className="mx-auto flex max-w-5xl items-center gap-1 px-4 py-2.5 whitespace-nowrap">
+        <Link to="/" className="mr-2 flex shrink-0 items-center gap-2 font-bold">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#0f766e] text-sm text-white">V</span>
           <span className="hidden sm:inline">Vocab</span>
         </Link>
-        <NavLink to="/" end className={link}>
-          Practice
-        </NavLink>
-        <NavLink to="/studio" className={link}>
-          Studio
-        </NavLink>
-        <NavLink to="/docs" className={link}>
-          Manual
-        </NavLink>
-        {user?.role === 'admin' && (
-          <NavLink to="/admin" className={link}>
-            Reports
+        {/* On a phone the links scroll sideways instead of pushing the page wider. */}
+        <nav aria-label="Main" className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+          <NavLink to="/" end className={link}>
+            Practice
           </NavLink>
-        )}
-        <div className="ml-auto flex items-center gap-2 text-sm">
+          <NavLink to="/me" className={link}>
+            My learning
+          </NavLink>
+          <NavLink to="/studio" className={link}>
+            Studio
+          </NavLink>
+          <NavLink to="/docs" className={link}>
+            Manual
+          </NavLink>
+          {user?.role === 'admin' && (
+            <NavLink to="/admin" className={link}>
+              Reports
+            </NavLink>
+          )}
+        </nav>
+        <div className="ml-auto flex shrink-0 items-center gap-2 text-sm">
           {member ? (
             <>
               <span className="hidden text-slate-600 sm:inline">{user.displayName}</span>

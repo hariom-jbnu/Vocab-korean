@@ -74,6 +74,26 @@ export interface Attempt {
   outcome: string;
   grade: number;
   ms?: number;
+  /** When the answer was given. Default: now. */
+  at?: Date;
+}
+
+/** Studied cards of one deck and skill, and how many are due. */
+export interface DeckDueRow {
+  deckId: string;
+  skill: SkillMode;
+  studied: number;
+  dueNow: number;
+  dueToday: number;
+  lastStudiedAt: string;
+}
+
+export interface TroubleRow {
+  cardId: string;
+  deckId: string;
+  answers: number;
+  misses: number;
+  lapses: number;
 }
 
 export interface ProgressStore {
@@ -84,6 +104,27 @@ export interface ProgressStore {
   logAttempt(a: Attempt): Promise<void>;
   /** Studied cards and answers per skill, for a learner in a deck. */
   stats(userId: string, deckId: string): Promise<Record<SkillMode, { studied: number; answers: number }>>;
+
+  /* Dashboard queries. `dayShift` is minutes added to UTC so that the UTC date is the learner's study day. */
+
+  /** Per deck and skill: studied cards, due now, due before `endOfToday`. */
+  dueByDeck(userId: string, now: Date, endOfToday: Date): Promise<DeckDueRow[]>;
+  /** Cards due per study day before `until` (overdue days included). */
+  dueByDay(userId: string, until: Date, dayShift: number): Promise<{ day: string; count: number }[]>;
+  /** Answers per study day since `since`. */
+  answersByDay(userId: string, since: Date, dayShift: number): Promise<{ day: string; answers: number; right: number }[]>;
+  /** Highest stability (days) per studied card, across skills. */
+  bestStability(userId: string): Promise<number[]>;
+  /** Cards with the most misses since `since`, with their lapse counts. */
+  trouble(userId: string, since: Date, limit: number): Promise<TroubleRow[]>;
+}
+
+export type { LearnerSettings } from '../core/dashboard';
+import type { LearnerSettings } from '../core/dashboard';
+
+export interface SettingsStore {
+  get(userId: string): Promise<LearnerSettings>;
+  update(userId: string, patch: Partial<LearnerSettings>): Promise<LearnerSettings>;
 }
 
 export interface ReportStore {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { codeProblem, normalizeCode } from '../../core/code';
-import { api, langName, type CreatorPageData } from '../api';
+import { api, langName, type CreatorPageData, type DashboardData } from '../api';
 import { ErrorNote } from '../components/ui';
 
 export function HomePage() {
@@ -9,11 +9,13 @@ export function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [samples, setSamples] = useState<CreatorPageData['decks']>([]);
   const [korean, setKorean] = useState<CreatorPageData | null>(null);
+  const [mine, setMine] = useState<DashboardData | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     Promise.all(['demo', 'ravi'].map((s) => api.creatorPage(s).catch(() => null))).then((pages) => setSamples(pages.flatMap((p) => p?.decks ?? [])));
     api.creatorPage('korean').then(setKorean, () => setKorean(null));
+    api.dashboard().then(setMine, () => setMine(null));
   }, []);
   const koreanMain = korean?.decks.find((d) => d.code === 'KR2K') ?? korean?.decks[0];
 
@@ -30,8 +32,28 @@ export function HomePage() {
     }
   }
 
+  const next = mine?.decks[0];
+
   return (
     <div className="space-y-10">
+      {mine && mine.totals.words > 0 && (
+        <section aria-label="Welcome back" className="card flex flex-wrap items-center gap-3 border-brand/30 bg-brand/5">
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">Welcome back</div>
+            <div className="text-sm text-slate-600">
+              {mine.totals.dueNow > 0 ? `${mine.totals.dueNow} reviews are due now` : 'Nothing due right now'} · {mine.streak.current}-day streak · {mine.goal.doneToday}/{mine.goal.dailyGoal} answers today
+            </div>
+          </div>
+          {next && next.dueNow > 0 && (
+            <Link to={`/p/${next.code}/${next.nextSkill}`} className="btn-primary">
+              Review {next.code}
+            </Link>
+          )}
+          <Link to="/me" className="btn-ghost">
+            My learning
+          </Link>
+        </section>
+      )}
       <section className="mx-auto max-w-xl pt-6 text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Practice any word list with a 4-character code</h1>
         <p className="mt-3 text-slate-600">Got a code from your teacher or a video? Type it here. No sign-up needed.</p>

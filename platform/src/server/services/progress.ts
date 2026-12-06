@@ -34,7 +34,7 @@ export function createProgressService(deps: { decks: DeckStore; progress: Progre
       // Only producing the word (writing) earns gaps over a week.
       const next = capRecognition(review(prev ?? undefined, a.grade as Grade, now), a.skill === 'writing', now);
       await progress.save(user.id, a.deckId, a.cardId, a.skill, next);
-      await progress.logAttempt({ userId: user.id, deckId: a.deckId, cardId: a.cardId, skill: a.skill, outcome: a.outcome, grade: a.grade, ms: a.ms });
+      await progress.logAttempt({ userId: user.id, deckId: a.deckId, cardId: a.cardId, skill: a.skill, outcome: a.outcome, grade: a.grade, ms: a.ms, at: now });
       return next;
     },
 

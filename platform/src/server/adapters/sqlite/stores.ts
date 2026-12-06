@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Card, Creator, Deck, Report, SkillMode } from '../../../core/types';
 import { SKILL_MODES } from '../../../core/types';
-import type { CreatorStore, DeckStore, MaintenanceStore, ProgressStore, RateLimiter, ReportStore, StoredUser, UserStore } from '../../ports';
+import type { CreatorStore, DeckStore, LearnerSettings, MaintenanceStore, ProgressStore, RateLimiter, ReportStore, SettingsStore, StoredUser, UserStore } from '../../ports';
 import { DuplicateCodeError } from '../../ports';
 import { statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -240,6 +240,10 @@ export function sqliteUserStore(db: Db): UserStore {
         tx.delete(t.progress).where(eq(t.progress.userId, from)).run();
         tx.update(t.attempts).set({ userId: into }).where(eq(t.attempts.userId, from)).run();
         tx.update(t.reports).set({ reporterId: into }).where(eq(t.reports.reporterId, from)).run();
+        // The account keeps its own settings; a guest's settings move only if the account has none.
+        if (!tx.select().from(t.learnerSettings).where(eq(t.learnerSettings.userId, into)).get()) {
+          tx.update(t.learnerSettings).set({ userId: into }).where(eq(t.learnerSettings.userId, from)).run();
+        }
         tx.delete(t.sessions).where(eq(t.sessions.userId, from)).run();
         tx.delete(t.users).where(and(eq(t.users.id, from), eq(t.users.kind, 'guest'))).run();
       });
@@ -268,15 +272,15 @@ export function sqliteProgressStore(db: Db): ProgressStore {
       return r ? r.state : null;
     },
     async save(userId, deckId, cardId, skill, state) {
-      const row = { userId, deckId, cardId, skill, state, due: state.due, updatedAt: now() };
+      const row = { userId, deckId, cardId, skill, state, due: state.due, updatedAt: state.last_review ?? now() };
       db.insert(t.progress)
         .values(row)
         .onConflictDoUpdate({ target: [t.progress.userId, t.progress.cardId, t.progress.skill], set: { state, due: state.due, updatedAt: row.updatedAt } })
         .run();
     },
-    async logAttempt(a) {
+    async logAttempt({ at, ...a }) {
       db.insert(t.attempts)
-        .values({ ...a, ms: a.ms ?? null, createdAt: now() })
+        .values({ ...a, ms: a.ms ?? null, createdAt: (at ?? new Date()).toISOString() })
         .run();
     },
     async stats(userId, deckId) {
@@ -296,6 +300,91 @@ export function sqliteProgressStore(db: Db): ProgressStore {
         .all();
       for (const r of answers) if (r.skill in out) out[r.skill as SkillMode].answers = r.n;
       return out;
+    },
+
+    async dueByDeck(userId, at, endOfToday) {
+      return db
+        .select({
+          deckId: t.progress.deckId,
+          skill: t.progress.skill,
+          studied: count(),
+          dueNow: sql<number>`sum(case when ${t.progress.due} <= ${at.toISOString()} then 1 else 0 end)`,
+          dueToday: sql<number>`sum(case when ${t.progress.due} < ${endOfToday.toISOString()} then 1 else 0 end)`,
+          lastStudiedAt: sql<string>`max(${t.progress.updatedAt})`,
+        })
+        .from(t.progress)
+        .where(eq(t.progress.userId, userId))
+        .groupBy(t.progress.deckId, t.progress.skill)
+        .all();
+    },
+
+    async dueByDay(userId, until, dayShift) {
+      const day = sql<string>`date(${t.progress.due}, ${shiftModifier(dayShift)})`;
+      return db
+        .select({ day, count: count() })
+        .from(t.progress)
+        .where(and(eq(t.progress.userId, userId), lt(t.progress.due, until.toISOString())))
+        .groupBy(day)
+        .all();
+    },
+
+    async answersByDay(userId, since, dayShift) {
+      const day = sql<string>`date(${t.attempts.createdAt}, ${shiftModifier(dayShift)})`;
+      return db
+        .select({ day, answers: count(), right: sql<number>`sum(case when ${t.attempts.outcome} in ('right', 'near') then 1 else 0 end)` })
+        .from(t.attempts)
+        .where(and(eq(t.attempts.userId, userId), gte(t.attempts.createdAt, since.toISOString())))
+        .groupBy(day)
+        .orderBy(day)
+        .all();
+    },
+
+    async bestStability(userId) {
+      return db
+        .select({ s: sql<number>`max(json_extract(${t.progress.state}, '$.stability'))` })
+        .from(t.progress)
+        .where(eq(t.progress.userId, userId))
+        .groupBy(t.progress.cardId)
+        .all()
+        .map((r) => Number(r.s) || 0);
+    },
+
+    async trouble(userId, since, limit) {
+      const misses = sql<number>`sum(case when ${t.attempts.outcome} in ('wrong', 'dontKnow') then 1 else 0 end)`;
+      const lapses = sql<number>`coalesce((select max(json_extract(p.state, '$.lapses')) from progress p where p.user_id = ${t.attempts.userId} and p.card_id = ${t.attempts.cardId}), 0)`;
+      return db
+        .select({ cardId: t.attempts.cardId, deckId: t.attempts.deckId, answers: count(), misses, lapses })
+        .from(t.attempts)
+        .where(and(eq(t.attempts.userId, userId), gte(t.attempts.createdAt, since.toISOString())))
+        .groupBy(t.attempts.cardId, t.attempts.deckId)
+        .having(sql`${misses} >= 2`)
+        .orderBy(sql`${misses} desc`, sql`count(*) asc`)
+        .limit(limit)
+        .all();
+    },
+  };
+}
+
+/** SQLite date modifier for a shift in minutes, e.g. 90 -> "+90 minutes". */
+const shiftModifier = (minutes: number) => `${minutes >= 0 ? '+' : ''}${Math.trunc(minutes)} minutes`;
+
+/* ---------------- Learner settings ---------------- */
+
+export const DEFAULT_SETTINGS: LearnerSettings = { dailyGoal: 20 };
+
+export function sqliteSettingsStore(db: Db): SettingsStore {
+  return {
+    async get(userId) {
+      const r = db.select().from(t.learnerSettings).where(eq(t.learnerSettings.userId, userId)).get();
+      return r ? { dailyGoal: r.dailyGoal } : { ...DEFAULT_SETTINGS };
+    },
+    async update(userId, patch) {
+      const next = { ...(await this.get(userId)), ...patch };
+      db.insert(t.learnerSettings)
+        .values({ userId, ...next, updatedAt: now() })
+        .onConflictDoUpdate({ target: t.learnerSettings.userId, set: { ...next, updatedAt: now() } })
+        .run();
+      return next;
     },
   };
 }

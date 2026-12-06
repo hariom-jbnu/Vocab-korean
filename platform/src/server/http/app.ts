@@ -203,6 +203,20 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     return ctx.json({ user, creator });
   });
 
+  /** "My learning". A visitor without a session gets an empty view (no guest account is made just to look). */
+  app.get('/api/me/dashboard', async (ctx) => {
+    const tz = Number(ctx.req.query('tz') ?? 0);
+    const user = ctx.get('user');
+    return ctx.json(user ? await c.dashboard.get(user, tz) : await c.dashboard.empty(tz));
+  });
+
+  app.get('/api/me/settings', async (ctx) => ctx.json({ settings: await c.dashboard.settings(await userOrGuest(ctx)) }));
+
+  app.patch('/api/me/settings', async (ctx) => {
+    const user = await userOrGuest(ctx);
+    return ctx.json({ settings: await c.dashboard.updateSettings(user, await ctx.req.json().catch(() => ({}))) });
+  });
+
   app.post('/api/auth/guest', async (ctx) => {
     const user = await userOrGuest(ctx);
     return ctx.json({ user });

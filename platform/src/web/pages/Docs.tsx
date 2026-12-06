@@ -5,6 +5,8 @@ import { DEFAULT_RULES } from '../../core/rules';
 const SECTIONS = [
   ['codes', 'The 4-character code'],
   ['students', 'For students'],
+  ['korean', 'The Korean library'],
+  ['my-learning', 'My learning'],
   ['creators', 'For teachers and creators'],
   ['rules', 'Defaults and teacher rules'],
   ['modes', 'Reading, Listening and Writing'],
@@ -60,6 +62,37 @@ export function DocsPage() {
           </li>
         </ol>
         <p>Keyboard: Space or Enter to continue, 1 to 4 to pick an option, 5 for “Not in the list”, X for “I don't know”, J to play the sound again, H for a reading hint.</p>
+
+        <h2 id="korean">The Korean library</h2>
+        <p>
+          The Korean app’s 2,000-word list is built in. <Link to="/p/KR2K">KR2K</Link> holds every word: about 1,000 from the study images and 1,000 common TOPIK I words, each with romanization, Hindi and English meanings
+          and two example sentences with Hindi translations. New words come in a mixed order, so a topic’s words are never all learned on the same day (related words learned together get confused).
+        </p>
+        <p>
+          The same words are also split into 29 smaller decks on <Link to="/@korean">/@korean</Link>: one per study image (<code>KD23</code> to <code>KD2P</code>) and nine parts of common words (<code>KC23</code> to{' '}
+          <code>KC2B</code>), handy for sharing one day’s words with a class. Run <code>npm run import:korean</code> after the word files change; decks are updated in place and progress is kept.
+        </p>
+
+        <h2 id="my-learning">My learning</h2>
+        <p>
+          <Link to="/me">My learning</Link> gathers every deck you have practiced, as a guest or signed in:
+        </p>
+        <ul>
+          <li>
+            <b>Reviews due now</b>, per deck and per skill, with a button that opens the skill with the most reviews waiting.
+          </li>
+          <li>
+            <b>Day streak</b>: a day counts once you give a few answers (5, or your daily goal if smaller). One missed day a week is forgiven if you studied the day before. A study day ends at 4 a.m. your time, so a late session counts for
+            the day you started it.
+          </li>
+          <li>
+            <b>Today’s goal</b>: answers per day; change it from 5 to 1,000.
+          </li>
+          <li>
+            <b>Reviews coming up</b> for the next 14 days, <b>memory strength</b> (learning, young, mature, mastered: how many days a word would stay without a review), a six-month <b>activity</b> map, and{' '}
+            <b>words that keep slipping</b> (missed in half their recent answers, or forgotten 8 or more times after being learned: a “leech”).
+          </li>
+        </ul>
 
         <h2 id="creators">For teachers and creators</h2>
         <ol>
