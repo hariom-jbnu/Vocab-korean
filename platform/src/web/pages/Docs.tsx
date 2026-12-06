@@ -61,6 +61,10 @@ export function DocsPage() {
             Progress is saved for you as a guest in this browser. To keep it on other devices, <Link to="/login">create an account</Link>: your guest progress moves into it.
           </li>
         </ol>
+        <p>
+          Answers are saved in your browser first and then sent to the server. If the connection drops, keep practicing: a note shows how many answers are waiting, and they are sent as soon as you are back online (even after closing
+          the tab). Each answer is stored once, even if it is sent twice.
+        </p>
         <p>Keyboard: Space or Enter to continue, 1 to 4 to pick an option, 5 for “Not in the list”, X for “I don't know”, J to play the sound again, H for a reading hint.</p>
 
         <h2 id="korean">The Korean library</h2>

@@ -3,6 +3,7 @@
  * deck_id, and ids are UUIDs, so the same shape moves to Postgres later
  * (swap sqliteTable for pgTable and text JSON columns for jsonb).
  */
+import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { Branding, Example, ScriptMeta } from '../../../core/types';
 import type { RuleOverrides } from '../../../core/rules';
@@ -130,8 +131,14 @@ export const attempts = sqliteTable(
     grade: integer('grade').notNull(),
     ms: integer('ms'),
     createdAt: text('created_at').notNull(),
+    /** Idempotency key from the browser's outbox: the same answer sent twice is stored once. */
+    clientId: text('client_id'),
   },
-  (t) => [index('attempts_user_deck_idx').on(t.userId, t.deckId), index('attempts_user_time_idx').on(t.userId, t.createdAt)]
+  (t) => [
+    index('attempts_user_deck_idx').on(t.userId, t.deckId),
+    index('attempts_user_time_idx').on(t.userId, t.createdAt),
+    uniqueIndex('attempts_user_client_uq').on(t.userId, t.clientId).where(sql`client_id is not null`),
+  ]
 );
 
 /** A learner's own preferences (guests too). */

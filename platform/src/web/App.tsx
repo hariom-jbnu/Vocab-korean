@@ -2,6 +2,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { resolveRoute } from '../core/tenant';
 import { api } from './api';
 import { useSession } from './session';
+import { answerOutbox } from './outbox';
 import { HomePage } from './pages/Home';
 import { DeckPage } from './pages/Deck';
 import { PracticePage } from './pages/Practice';
@@ -75,6 +76,8 @@ function Header() {
   const member = user?.kind === 'member';
 
   async function logout() {
+    // Send waiting answers while they still belong to this account.
+    await answerOutbox.flush({ force: true }).catch(() => {});
     await api.logout();
     await refresh();
     navigate('/');

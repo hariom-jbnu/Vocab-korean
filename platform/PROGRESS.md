@@ -22,8 +22,8 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 1 | Server hardening: config validation, pino logs + request id, secure headers + CSP, CSRF, body limits, SQLite pragmas, housekeeping, health/readiness, backup command | done |
 | 2 | Korean 2,000-word library as built-in decks (`npm run import:korean`) | done |
 | 3 | Learner dashboard: due now across decks, streak, daily goal, heatmap, forecast, memory stages, leeches | done |
-| 4 | Offline answer outbox with idempotency keys and retry | in progress |
-| 5 | Import CSV/TSV and Anki `.apkg`; export CSV | planned |
+| 4 | Offline answer outbox with idempotency keys and retry | done |
+| 5 | Import CSV/TSV and Anki `.apkg`; export CSV | in progress |
 | 6 | FSRS: per-deck desired retention, leech flag, optional per-learner optimizer | planned |
 | 7 | OpenAPI spec + API reference page | planned |
 | 8 | Playwright end-to-end tests in CI | planned |
@@ -31,6 +31,20 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | planned |
 
 ## Log
+
+### Cycle 4: answers survive a dropped connection (done)
+
+**Changed**
+- `core/outbox.ts`: a first-in, first-out outbox with injected storage, sender and clock. Network errors, 408, 429 and 5xx retry with exponential backoff and jitter (1 s doubling, capped at 5 minutes); other 4xx become dead letters that are kept and shown, never dropped silently. One flush at a time; unreadable storage starts empty instead of breaking the page.
+- `web/outbox.ts`: the outbox in `localStorage`, flushed on each answer, when the browser comes back online, when the tab is shown again and on a timer while answers wait. Signing out sends waiting answers first, so they land in the right account.
+- Practice page: answers go through the outbox. An amber note says how many answers are saved on the device while offline; a red one offers Try again / Discard for answers the server refused.
+- Server: answers carry a `clientId` (idempotency key, unique per learner via a partial unique index, migration `0002_answer_outbox.sql`) and their real answer time `at`. The progress row and the attempt are written in one synchronous transaction, so the same answer sent twice is stored once (`duplicate: true`). The answer time is never in the future, never over 30 days old, and never before a newer review of the same card.
+
+**Tested**
+- 122 tests (11 new): retry classification, backoff bounds, order kept through failures, strict FIFO while the oldest waits, dead letters (retry, discard), reload from storage, single flush, forced flush; server: duplicate answer stored once with the real time and counted on the right day, future/too-old/out-of-order times clamped, malformed keys and times rejected.
+- Headless Chromium on the production build: practiced the Spanish deck online, cut the network, kept answering (the amber note appeared and the answer waited in `localStorage`), reconnected: the queue emptied within 2.5 s and the server's stats included the offline answer. No page errors.
+
+**Next**: cycle 5, CSV/TSV and Anki import, CSV export.
 
 ### Cycle 3: My learning, the learner dashboard (done)
 

@@ -127,6 +127,7 @@ All optional. Copy `.env.example` to `.env` to change them. They are checked whe
 - **Request ids**: every response has `X-Request-Id`; the same id is on the log line, and on the error body of a 500, so a user's report can be matched to the log.
 - **Rate limits** use the real socket address; `X-Forwarded-For` only counts with `TRUST_PROXY=true`.
 - **SQLite tuned for a server**: WAL, `synchronous=NORMAL`, `busy_timeout=5000`, foreign keys on; the WAL is folded back on shutdown and by housekeeping.
+- **Answers never get lost**: each answer is saved in the browser first and sent from an outbox with retries; an idempotency key makes a repeated send harmless.
 - **Graceful shutdown**: on Ctrl+C or SIGTERM the server finishes open requests, then closes the database.
 - **Backups**: SQLite's online backup API makes a consistent copy while the server runs; uploads are copied incrementally. `restore` checks the file's integrity first, refuses while the server runs, and keeps the previous database.
 

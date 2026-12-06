@@ -152,3 +152,46 @@ describe('dashboard over HTTP', () => {
     expect(await goal.json()).toEqual({ settings: { dailyGoal: 30 } });
   });
 });
+
+describe('answers from the outbox', () => {
+  it('stores an answer sent twice only once, and keeps the real answer time', async () => {
+    const { deck, cards } = await makeDeck('FDFD', 'Food', ['밥', '물']);
+    const learner = (await c.stores.users.create({ kind: 'guest', role: 'learner', displayName: 'Guest' })) as User;
+    const progress = createProgressService({ decks: c.stores.decks, progress: c.stores.progress, clock: () => now });
+    at('2026-12-06T10:00:00Z');
+    const body = { deckId: deck.id, cardId: cards[0].id, skill: 'vocab', grade: 3, outcome: 'right', clientId: 'a1b2c3d4-0001', at: '2026-12-06T08:00:00Z' };
+    const first = await progress.recordAnswer(learner, body);
+    expect(first.duplicate).toBe(false);
+    expect(first.state.last_review).toBe('2026-12-06T08:00:00.000Z');
+    const again = await progress.recordAnswer(learner, body);
+    expect(again).toEqual({ state: first.state, duplicate: true });
+    const stats = await c.stores.progress.stats(learner.id, deck.id);
+    expect(stats.vocab).toEqual({ studied: 1, answers: 1 });
+    // The activity map counts it on the day it was answered.
+    expect((await dashboard.get(learner, 0)).activity).toEqual([{ day: '2026-12-06', answers: 1, right: 1 }]);
+  });
+
+  it('never dates an answer in the future, too far back, or before a newer review', async () => {
+    const { deck, cards } = await makeDeck('FDFD', 'Food', ['밥']);
+    const learner = (await c.stores.users.create({ kind: 'guest', role: 'learner', displayName: 'Guest' })) as User;
+    const progress = createProgressService({ decks: c.stores.decks, progress: c.stores.progress, clock: () => now });
+    at('2026-12-06T10:00:00Z');
+    const base = { deckId: deck.id, cardId: cards[0].id, skill: 'vocab', grade: 3, outcome: 'right' };
+    expect((await progress.recordAnswer(learner, { ...base, clientId: 'future-0001', at: '2027-01-01T00:00:00Z' })).state.last_review).toBe('2026-12-06T10:00:00.000Z');
+    // A late answer from an hour ago arrives after the newer one: it is applied at the newer time, not before it.
+    const late = await progress.recordAnswer(learner, { ...base, clientId: 'late-0001', at: '2026-12-06T09:00:00Z' });
+    expect(late.state.last_review).toBe('2026-12-06T10:00:00.000Z');
+    at('2026-12-06T12:00:00Z');
+    expect((await progress.recordAnswer(learner, { ...base, clientId: 'old-00001', at: '2026-01-01T00:00:00Z' })).state.last_review).toBe('2026-12-06T12:00:00.000Z');
+  });
+
+  it('rejects malformed keys and times', async () => {
+    const { deck, cards } = await makeDeck('FDFD', 'Food', ['밥']);
+    const learner = (await c.stores.users.create({ kind: 'guest', role: 'learner', displayName: 'Guest' })) as User;
+    const progress = createProgressService({ decks: c.stores.decks, progress: c.stores.progress });
+    const base = { deckId: deck.id, cardId: cards[0].id, skill: 'vocab', grade: 3, outcome: 'right' };
+    await expect(progress.recordAnswer(learner, { ...base, clientId: 'x' })).rejects.toThrow();
+    await expect(progress.recordAnswer(learner, { ...base, clientId: 'has spaces in it' })).rejects.toThrow();
+    await expect(progress.recordAnswer(learner, { ...base, at: 'yesterday' })).rejects.toThrow();
+  });
+});

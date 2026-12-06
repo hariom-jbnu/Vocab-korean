@@ -7,6 +7,7 @@ import type { Outcome } from '../../core/quiz';
 import type { Grade, SrsState } from '../../core/srs';
 import { SKILL_MODES, type PracticeDeck, type SkillMode } from '../../core/types';
 import { api } from '../api';
+import { sendAnswer, useOutbox, answerOutbox } from '../outbox';
 import { BrandBar, brandStyle, ErrorNote, Spinner } from '../components/ui';
 import { MeetCard } from '../practice/shared';
 import { ListeningRound, ReadingRound, VocabRound, WritingRound, type RoundProps } from '../practice/rounds';
@@ -40,7 +41,7 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const [session, setSession] = useState<SessionState | null>(null);
   const [studied, setStudied] = useState<Set<string>>(new Set());
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const outbox = useOutbox();
   const recent = useRef(new Map<string, string[][]>());
 
   useEffect(() => {
@@ -68,10 +69,8 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
     setSession(r.state);
     if (r.firstAnswer) {
       setStudied((s) => new Set(s).add(cardId));
-      api.answer({ deckId: deck.id, cardId, skill: mode, grade, outcome, ms }).then(
-        () => setSaveError(null),
-        (e: Error) => setSaveError(`Progress not saved: ${e.message}`)
-      );
+      // Saved in this browser first, then sent; nothing is lost if the connection drops.
+      sendAnswer({ deckId: deck.id, cardId, skill: mode, grade, outcome, ms });
     }
   }
 
@@ -98,7 +97,7 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
       {session.phase === 'drill' && step.kind !== 'done' && (
         <div className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">Quick drill: one more try at the words you missed ({session.queue.length} left).</div>
       )}
-      <ErrorNote error={saveError} />
+      <SyncNote state={outbox} />
 
       <div className="card min-h-80">
         {step.kind === 'done' ? (
@@ -122,6 +121,31 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
       </div>
     </div>
   );
+}
+
+/** Shown only while answers wait to be sent, or could not be sent at all. */
+function SyncNote({ state }: { state: ReturnType<typeof useOutbox> }) {
+  if (state.dead > 0)
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-900">
+        <span className="flex-1">
+          {state.dead} {state.dead === 1 ? 'answer' : 'answers'} could not be saved: {state.lastError}
+        </span>
+        <button className="underline" onClick={() => (answerOutbox.retryDead(), void answerOutbox.flush())}>
+          Try again
+        </button>
+        <button className="underline" onClick={() => answerOutbox.discardDead()}>
+          Discard
+        </button>
+      </div>
+    );
+  if (state.pending > 0 && !state.sending && state.lastError)
+    return (
+      <div role="status" className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">
+        Offline: {state.pending} {state.pending === 1 ? 'answer is' : 'answers are'} saved on this device and will be sent when the connection is back.
+      </div>
+    );
+  return null;
 }
 
 function Summary({ data, mode, session, onRestart }: { data: PracticeDeck; mode: SkillMode; session: SessionState; onRestart: () => void }) {

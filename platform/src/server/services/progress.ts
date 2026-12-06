@@ -16,26 +16,59 @@ export const answerSchema = z.object({
   grade: z.number().int().min(1).max(4),
   outcome: z.enum(['right', 'wrong', 'dontKnow', 'near']),
   ms: z.number().int().min(0).max(3_600_000).optional(),
+  /** Idempotency key: the browser's outbox may send the same answer again after a dropped connection. */
+  clientId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,64}$/)
+    .optional(),
+  /** When the learner answered (answers sent later from the outbox keep their real time). */
+  at: z.iso.datetime({ offset: true }).optional(),
 });
+
+/** How far back a queued answer may be dated; older ones count as answered now. */
+export const MAX_ANSWER_AGE_MS = 30 * 86_400_000;
+
+/** The answer's time, kept within sane bounds: never in the future, never more than 30 days old. */
+export function answerTime(at: string | undefined, now: Date): Date {
+  if (!at) return now;
+  const t = Date.parse(at);
+  if (!Number.isFinite(t) || t > now.getTime() || t < now.getTime() - MAX_ANSWER_AGE_MS) return now;
+  return new Date(t);
+}
 
 export function createProgressService(deps: { decks: DeckStore; progress: ProgressStore; clock?: () => Date }) {
   const { decks, progress, clock = () => new Date() } = deps;
+
+  /** Apply one answer. Sending the same clientId again changes nothing and says `duplicate`. */
+  async function recordAnswer(user: User, input: unknown): Promise<{ state: SrsState; duplicate: boolean }> {
+    const a = parseOrThrow(answerSchema, input);
+    const card = await decks.getCard(a.cardId);
+    if (!card || card.deckId !== a.deckId) throw new DeckError('Card not found.', 404);
+    const answeredAt = answerTime(a.at, clock());
+    const result = await progress.applyAnswer(
+      { userId: user.id, deckId: a.deckId, cardId: a.cardId, skill: a.skill, outcome: a.outcome, grade: a.grade, ms: a.ms, at: answeredAt, clientId: a.clientId },
+      (prev) => {
+        // An answer that arrives late must not go back in time past a newer review of the same card.
+        const last = prev?.last_review ? Date.parse(prev.last_review) : -Infinity;
+        const t = last > answeredAt.getTime() ? new Date(last) : answeredAt;
+        // Only producing the word (writing) earns gaps over a week.
+        return capRecognition(review(prev ?? undefined, a.grade as Grade, t), a.skill === 'writing', t);
+      },
+    );
+    if (!result.state) throw new DeckError('Card not found.', 404);
+    return { state: result.state, duplicate: result.duplicate };
+  }
+
   return {
     async load(user: User, deckId: string, skill: SkillMode): Promise<Record<string, SrsState>> {
       return Object.fromEntries(await progress.getForDeck(user.id, deckId, skill));
     },
 
+    /** Apply one answer. Sending the same clientId again changes nothing and says `duplicate`. */
+    recordAnswer,
+
     async record(user: User, input: unknown): Promise<SrsState> {
-      const a = parseOrThrow(answerSchema, input);
-      const card = await decks.getCard(a.cardId);
-      if (!card || card.deckId !== a.deckId) throw new DeckError('Card not found.', 404);
-      const now = clock();
-      const prev = await progress.get(user.id, a.cardId, a.skill);
-      // Only producing the word (writing) earns gaps over a week.
-      const next = capRecognition(review(prev ?? undefined, a.grade as Grade, now), a.skill === 'writing', now);
-      await progress.save(user.id, a.deckId, a.cardId, a.skill, next);
-      await progress.logAttempt({ userId: user.id, deckId: a.deckId, cardId: a.cardId, skill: a.skill, outcome: a.outcome, grade: a.grade, ms: a.ms, at: now });
-      return next;
+      return (await recordAnswer(user, input)).state;
     },
 
     stats: (user: User, deckId: string) => progress.stats(user.id, deckId),

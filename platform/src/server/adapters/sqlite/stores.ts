@@ -280,8 +280,33 @@ export function sqliteProgressStore(db: Db): ProgressStore {
     },
     async logAttempt({ at, ...a }) {
       db.insert(t.attempts)
-        .values({ ...a, ms: a.ms ?? null, createdAt: (at ?? new Date()).toISOString() })
+        .values({ ...a, ms: a.ms ?? null, clientId: a.clientId ?? null, createdAt: (at ?? new Date()).toISOString() })
         .run();
+    },
+    async applyAnswer({ at, ...a }, next) {
+      const whereCard = and(eq(t.progress.userId, a.userId), eq(t.progress.cardId, a.cardId), eq(t.progress.skill, a.skill));
+      // better-sqlite3 transactions are synchronous, so no other request can slip in between the read and the write.
+      return db.transaction((tx) => {
+        if (a.clientId) {
+          const seen = tx
+            .select({ id: t.attempts.id })
+            .from(t.attempts)
+            .where(and(eq(t.attempts.userId, a.userId), eq(t.attempts.clientId, a.clientId)))
+            .get();
+          if (seen) return { state: tx.select().from(t.progress).where(whereCard).get()?.state ?? null, duplicate: true };
+        }
+        const prev = tx.select().from(t.progress).where(whereCard).get();
+        const state = next(prev?.state ?? null);
+        const ts = (at ?? new Date()).toISOString();
+        tx.insert(t.progress)
+          .values({ userId: a.userId, deckId: a.deckId, cardId: a.cardId, skill: a.skill, state, due: state.due, updatedAt: state.last_review ?? ts })
+          .onConflictDoUpdate({ target: [t.progress.userId, t.progress.cardId, t.progress.skill], set: { state, due: state.due, updatedAt: state.last_review ?? ts } })
+          .run();
+        tx.insert(t.attempts)
+          .values({ userId: a.userId, deckId: a.deckId, cardId: a.cardId, skill: a.skill, outcome: a.outcome, grade: a.grade, ms: a.ms ?? null, clientId: a.clientId ?? null, createdAt: ts })
+          .run();
+        return { state, duplicate: false };
+      });
     },
     async stats(userId, deckId) {
       const out = Object.fromEntries(SKILL_MODES.map((m) => [m, { studied: 0, answers: 0 }])) as Record<SkillMode, { studied: number; answers: number }>;

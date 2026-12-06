@@ -76,6 +76,8 @@ export interface Attempt {
   ms?: number;
   /** When the answer was given. Default: now. */
   at?: Date;
+  /** Idempotency key from the browser's outbox. */
+  clientId?: string;
 }
 
 /** Studied cards of one deck and skill, and how many are due. */
@@ -102,6 +104,13 @@ export interface ProgressStore {
   get(userId: string, cardId: string, skill: SkillMode): Promise<SrsState | null>;
   save(userId: string, deckId: string, cardId: string, skill: SkillMode, state: SrsState): Promise<void>;
   logAttempt(a: Attempt): Promise<void>;
+  /**
+   * Store one answer and the card's new memory state in one transaction.
+   * `next` receives the current state (null for a card never studied) and
+   * returns the new one. If this learner already sent `clientId`, nothing
+   * changes and `duplicate` is true (the outbox may send an answer twice).
+   */
+  applyAnswer(a: Attempt, next: (prev: SrsState | null) => SrsState): Promise<{ state: SrsState | null; duplicate: boolean }>;
   /** Studied cards and answers per skill, for a learner in a deck. */
   stats(userId: string, deckId: string): Promise<Record<SkillMode, { studied: number; answers: number }>>;
 

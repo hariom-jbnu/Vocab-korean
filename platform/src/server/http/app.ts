@@ -309,8 +309,8 @@ export function createApp(c: Container, opts: AppOptions = {}) {
 
   app.post('/api/progress', async (ctx) => {
     const user = await userOrGuest(ctx);
-    const state = await c.progress.record(user, await ctx.req.json().catch(() => ({})));
-    return ctx.json({ state });
+    const { state, duplicate } = await c.progress.recordAnswer(user, await ctx.req.json().catch(() => ({})));
+    return ctx.json({ state, duplicate });
   });
 
   app.post('/api/reports', async (ctx) => {
