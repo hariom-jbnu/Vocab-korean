@@ -91,3 +91,6 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-06 | Plain `docker build` in CI, no third-party build actions | Fewer moving parts; the build takes under 30 s without a cache |
 | 2026-12-06 | es-hangul for romanization and 2-set key reading, loaded on demand | Proven library (Toss) for the hard parts (sound changes, IME composition); a lazy 7 KB chunk keeps it off pages that do not need it |
 | 2026-12-06 | Automatic romanization is a teacher action, not a silent fill at save time | 96 % agreement is good, not perfect; the teacher sees and can correct each reading, and stored data stays explicit |
+| 2026-12-06 | `@hono/node-server` 2.x for the double-decoding fix (GHSA-rmxm-3fg6-px4f) | We serve the site with `serveStatic`; 2.x only drops Node 18 and the Vercel adapter |
+| 2026-12-06 | Accept the dev-only esbuild advisory inside drizzle-kit | Affects esbuild's dev server, which we never run; the offered fix downgrades drizzle-kit. CI audits production packages only |
+| 2026-12-06 | Dependabot with grouped minor/patch updates; majors one by one | Keeps PR noise low while advisories still arrive within a week |

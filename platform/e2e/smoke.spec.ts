@@ -40,4 +40,15 @@ test.describe('site basics @phone', () => {
     expect((await (await request.get('/api/health')).json()).ok).toBe(true);
     expect((await (await request.get('/api/ready')).json()).checks.database).toBe('ok');
   });
+
+  test('static files: hashed assets cached for a year, paths decoded only once', async ({ request }) => {
+    const html = await (await request.get('/')).text();
+    const asset = /\/assets\/index-[\w-]+\.js/.exec(html)![0];
+    const res = await request.get(asset);
+    expect(res.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(res.headers()['content-type']).toMatch(/javascript/);
+    // GHSA-rmxm-3fg6-px4f: a double-encoded path must not be decoded a second time and served as the file.
+    const twice = await request.get(asset.replace('/assets/', '/%2561ssets/'));
+    expect(twice.headers()['content-type']).toMatch(/text\/html/);
+  });
 });

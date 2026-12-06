@@ -185,6 +185,7 @@ Every route is described in an OpenAPI 3.1 document at `/api/openapi.json` (impo
 - **Answers never get lost**: each answer is saved in the browser first and sent from an outbox with retries; an idempotency key makes a repeated send harmless.
 - **Graceful shutdown**: on Ctrl+C or SIGTERM the server finishes open requests, then closes the database.
 - **Backups**: SQLite's online backup API makes a consistent copy while the server runs; uploads are copied incrementally. `restore` checks the file's integrity first, refuses while the server runs, and keeps the previous database.
+- **Dependencies**: CI fails on any known advisory in a production package (`npm audit --omit=dev`); Dependabot proposes updates weekly.
 - **Container**: non-root, read-only root file system, no capabilities, health check on `/api/ready`, data in one volume; CI lints the Dockerfile (hadolint), builds the image and runs `docker/smoke.sh` on it.
 
 ## Not done yet (next steps)

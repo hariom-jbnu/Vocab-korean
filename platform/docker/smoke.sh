@@ -48,23 +48,26 @@ wait_healthy() {
   fail "health check never passed"
 }
 api() { curl -fsS -b "$JAR" -c "$JAR" -H 'Content-Type: application/json' -H "Origin: $BASE" "$@"; }
+# Match on captured output, never "cmd | grep -q": with pipefail, grep quitting
+# early can kill the writer with SIGPIPE and fail a check that passed.
+has() { grep -q -- "$2" <<<"$1"; }
 
 step "first start: database created, Korean library imported"
 run_app
 wait_ready
-docker logs "$NAME" 2>&1 | grep -q "Imported 2000 Korean words" || fail "Korean library was not imported"
+has "$(docker logs "$NAME" 2>&1)" "Imported 2000 Korean words" || fail "Korean library was not imported"
 wait_healthy
 echo "healthy"
 
 step "website, API document and library"
-curl -fsS "$BASE/" | grep -q '<div id="root">' || fail "home page is not the app"
-curl -fsS "$BASE/api/openapi.json" | grep -q '"openapi":"3.1.0"' || fail "no OpenAPI document"
-curl -fsS "$BASE/api/decks/code/KR2K" | grep -q 'Korean 2000' || fail "KR2K deck missing"
+has "$(curl -fsS "$BASE/")" '<div id="root">' || fail "home page is not the app"
+has "$(curl -fsS "$BASE/api/openapi.json")" '"openapi":"3.1.0"' || fail "no OpenAPI document"
+has "$(curl -fsS "$BASE/api/decks/code/KR2K")" 'Korean 2000' || fail "KR2K deck missing"
 
 step "sign up, then promote to admin from the command line"
 api -d '{"username":"smoke_admin","password":"smoke-pass-123"}' "$BASE/api/auth/register" >/dev/null || fail "sign-up failed"
-docker exec "$NAME" node dist/server/admin.js promote smoke_admin | grep -q "now an admin" || fail "promote failed"
-api "$BASE/api/me" | grep -q '"role":"admin"' || fail "account is not an admin"
+has "$(docker exec "$NAME" node dist/server/admin.js promote smoke_admin)" "now an admin" || fail "promote failed"
+has "$(api "$BASE/api/me")" '"role":"admin"' || fail "account is not an admin"
 
 step "backup while running (with an uploaded file)"
 docker exec "$NAME" sh -c 'mkdir -p /data/media && echo smoke > /data/media/smoke-upload.bin'
@@ -82,10 +85,12 @@ api -d '{"username":"smoke_admin","password":"smoke-pass-123"}' "$BASE/api/auth/
 step "clean stop"
 docker stop -t 15 "$NAME" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$NAME")" = 0 ] || fail "exit code $(docker inspect -f '{{.State.ExitCode}}' "$NAME")"
-docker logs "$NAME" 2>&1 | grep -q '"msg":"stopped"' || fail "no clean shutdown in the logs"
+has "$(docker logs "$NAME" 2>&1)" '"msg":"stopped"' || fail "no clean shutdown in the logs"
 
 step "restore the backup with the server stopped"
-docker run --rm -v "$VOLUME:/data" --read-only --tmpfs /tmp "$IMAGE" node dist/server/restore.js "$BACKUP_FILE" | tee /dev/stderr | grep -q "^Restored" || fail "restore failed"
+RESTORE_OUT="$(docker run --rm -v "$VOLUME:/data" --read-only --tmpfs /tmp "$IMAGE" node dist/server/restore.js "$BACKUP_FILE")"
+echo "$RESTORE_OUT"
+has "$RESTORE_OUT" "^Restored" || fail "restore failed"
 docker rm "$NAME" >/dev/null
 run_app
 wait_ready
@@ -95,12 +100,13 @@ step "move to a new machine: restore from a read-only copy of the backups"
 docker cp "$NAME:/data/backups/." "$COPY_DIR/"
 chmod -R a+rX "$COPY_DIR"
 docker rm -f "$NAME" >/dev/null
-docker run --rm -v "$VOLUME2:/data" -v "$COPY_DIR:/restore:ro" --read-only --tmpfs /tmp "$IMAGE" \
-  node dist/server/restore.js "/restore/$(basename "$BACKUP_FILE")" | grep -q "^Restored" || fail "restore from a read-only copy failed"
+MOVE_OUT="$(docker run --rm -v "$VOLUME2:/data" -v "$COPY_DIR:/restore:ro" --read-only --tmpfs /tmp "$IMAGE" \
+  node dist/server/restore.js "/restore/$(basename "$BACKUP_FILE")")"
+has "$MOVE_OUT" "^Restored" || fail "restore from a read-only copy failed"
 VOLUME="$VOLUME2" run_app
 wait_ready
 api -d '{"username":"smoke_admin","password":"smoke-pass-123"}' "$BASE/api/auth/login" >/dev/null || fail "log-in on the new machine failed"
-docker exec "$NAME" cat /data/media/smoke-upload.bin | grep -q smoke || fail "uploaded file did not move"
+has "$(docker exec "$NAME" cat /data/media/smoke-upload.bin)" smoke || fail "uploaded file did not move"
 [ "$(docker logs "$NAME" 2>&1 | grep -c 'First start')" = 0 ] || fail "first-start setup ran over restored data"
 
 printf '\nDocker smoke test passed.\n'

@@ -31,8 +31,27 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 8 | Playwright end-to-end tests in CI | done |
 | 9 | Docker image + compose, backup/restore docs | done |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | done |
+| 11 | Dependency security: patched static-file advisory, audit in CI, Dependabot | done |
 
 ## Log
+
+### Cycle 11: dependency security (done)
+
+**Audit**
+- `npm audit` found a moderate advisory in a **production** package: `@hono/node-server` 1.19.10 to 2.1.2 decode a static-file path twice in `serveStatic` (GHSA-rmxm-3fg6-px4f / CVE-2026-118663), so a double-encoded path can be routed as one path and served as another, skipping middleware on static prefixes. We serve the built site with `serveStatic`. Fixed in 2.1.3; the 2.x breaking changes (Node 18 dropped, Vercel adapter removed) do not touch us.
+- The other four advisories are one dev-only chain: an old `esbuild` (≤ 0.24.2) inside `drizzle-kit` whose dev server could be read by other sites. We never run that dev server (drizzle-kit only generates migrations), and the only fix offered downgrades drizzle-kit. Accepted and noted in RESEARCH.md.
+
+**Changed**
+- `@hono/node-server` 1.19 → 2.1.11; in-range updates applied (`hono` 4.13.23, `react-router-dom`, `vitest`, types). `npm audit --omit=dev` now reports 0 vulnerabilities.
+- CI: the `platform` job audits production dependencies (`npm audit --omit=dev --audit-level=moderate`) before testing.
+- `.github/dependabot.yml`: weekly update PRs for `platform/` npm packages (minor and patch grouped into one production and one development PR) and for the GitHub Actions in CI. It takes effect once this reaches `main`.
+- **Flaky check fixed** in `docker/smoke.sh`: checks written as `cmd | grep -q …` can fail under `pipefail` when grep stops reading early and the writer gets SIGPIPE; one restore check failed that way locally. All checks now match captured output.
+- New browser test: hashed assets carry the one-year immutable cache header, and a double-encoded path (`/%2561ssets/…`) is not served as the file.
+
+**Tested**
+- 181 unit tests, 17 browser tests (desktop + phone), and the Docker smoke test 3 times in a row on the rebuilt image.
+
+**Left for later**: major upgrades (`better-sqlite3` 13, Vite 8, TypeScript 7, `@vitejs/plugin-react` 6) each deserve their own change; Dependabot will propose them one by one.
 
 ### Cycle 10: Korean writing help and automatic romanization (done)
 

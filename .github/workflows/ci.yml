@@ -31,6 +31,8 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
       - run: npm ci
+      - name: Audit production dependencies (known advisories)
+        run: npm audit --omit=dev --audit-level=moderate
       - run: npm test
       - run: npm run build
 
