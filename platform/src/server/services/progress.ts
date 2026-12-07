@@ -26,6 +26,8 @@ export const answerSchema = z.object({
     .describe('Idempotency key: the same answer sent twice is stored once.'),
   /** When the learner answered (answers sent later from the outbox keep their real time). */
   at: z.iso.datetime({ offset: true }).optional().describe('When the learner answered; clamped to the last 30 days and never in the future.'),
+  /** On a shared device, the outbox names the account that gave the answer. */
+  forUser: z.string().max(64).optional().describe('The account that gave this answer. If this browser is signed in as anyone else (or nobody), nothing is stored and the answer is refused with 409.'),
 });
 
 export const pauseSchema = z.object({ deckId: z.string(), cardId: z.string(), reason: z.enum(['leech', 'manual']).default('manual') });

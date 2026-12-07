@@ -55,6 +55,9 @@ export const api = {
   register: (b: { username: string; password: string; displayName?: string }) => call<{ user: User }>('POST', '/api/auth/register', b),
   login: (b: { username: string; password: string }) => call<{ user: User }>('POST', '/api/auth/login', b),
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout'),
+  /** A plain link downloads it: the browser sends the session cookie and saves the attachment. */
+  myDataUrl: '/api/me/export',
+  deleteAccount: (b: { confirm: string; password?: string }) => call<{ ok: true; files: number }>('DELETE', '/api/me', b),
 
   deckByCode: (code: string) => call<PracticeDeck>('GET', `/api/decks/code/${encodeURIComponent(code)}`),
   creatorPage: (slug: string) => call<CreatorPageData>('GET', `/api/creators/${encodeURIComponent(slug)}`),

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Outbox, type OutboxState } from '../core/outbox';
-import type { SkillMode } from '../core/types';
+import type { SkillMode, User } from '../core/types';
 
 export interface AnswerBody {
   deckId: string;
@@ -39,15 +39,42 @@ export const answerOutbox = new Outbox<AnswerBody>({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...item.body, clientId: item.id }),
+        // forUser: the server refuses the answer if this browser is now signed in as someone else.
+        body: JSON.stringify({ ...item.body, clientId: item.id, ...(item.owner ? { forUser: item.owner } : {}) }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      return { status: res.status, error: res.ok ? undefined : (data.error ?? `HTTP ${res.status}`) };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+      return { status: res.status, error: res.ok ? undefined : (data.error ?? `HTTP ${res.status}`), otherAccount: res.status === 409 && data.code === 'other-account' };
     } catch (e) {
       return { status: 0, error: navigator.onLine === false ? 'You are offline.' : (e as Error).message };
     }
   },
+  // Someone else signed in (in another tab, say): find out who, then send what is theirs.
+  onOtherAccount: () => void syncOwner(),
 });
+
+/** Ask the server who is signed in and tell the outbox. */
+async function syncOwner() {
+  try {
+    const res = await fetch('/api/me', { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const { user } = (await res.json()) as { user: User | null };
+    setOutboxOwner(user);
+  } catch {
+    // Offline: the next flush tries again.
+  }
+}
+
+/**
+ * Tell the outbox who is signed in now, and send what is theirs. The page
+ * calls this once it knows (on load, after signing in or out); nothing is
+ * sent before, so a page opened after an account switch never sends the
+ * previous account's answers under the new one.
+ */
+export function setOutboxOwner(user: Pick<User, 'id' | 'kind'> | null) {
+  const before = answerOutbox.currentOwner()?.id;
+  answerOutbox.setOwner(user ? { id: user.id, guest: user.kind === 'guest' } : null);
+  void answerOutbox.flush({ force: user?.id !== before }).then(schedule);
+}
 
 /** Save an answer and try to send it at once. */
 export function sendAnswer(body: Omit<AnswerBody, 'at'>) {
@@ -71,7 +98,6 @@ if (typeof window !== 'undefined') {
   answerOutbox.subscribe(() => {
     if (!answerOutbox.state().sending) schedule();
   });
-  void answerOutbox.flush().then(schedule);
 }
 
 export function useOutbox(): OutboxState {

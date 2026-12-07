@@ -1,4 +1,4 @@
-import { test, expect, a11yProblems, signUp } from './fixtures';
+import { test, expect, a11yProblems, signUp, outboxSize } from './fixtures';
 import { pngWithMetadata } from '../src/server/media/testing';
 
 test.describe('offline practice', () => {
@@ -45,7 +45,7 @@ test.describe('offline practice', () => {
     await page.goto(`/p/${deck.code}/vocab`);
     await expect(page.getByText('New word')).toBeVisible();
 
-    const outbox = () => page.evaluate(() => JSON.parse(localStorage.getItem('vp_outbox_v1') || '[]').length);
+    const outbox = () => outboxSize(page);
     for (let i = 0; i < 40 && (await outbox()) < 2; i++) {
       const shown = page.getByTestId('card-picture');
       if (await shown.isVisible()) expect(await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 16)).toBe(true);

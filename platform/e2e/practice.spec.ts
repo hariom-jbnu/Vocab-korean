@@ -1,4 +1,4 @@
-import { test, expect, a11yProblems, practiceToEnd } from './fixtures';
+import { test, expect, a11yProblems, practiceToEnd, outboxSize } from './fixtures';
 
 async function meaningsOf(request: import('@playwright/test').APIRequestContext, code: string) {
   const deck = await (await request.get(`/api/decks/code/${code}`)).json();
@@ -15,7 +15,7 @@ test.describe('learner', () => {
     await expect(page.getByText('Session done')).toBeVisible();
 
     // Every answer reached the server: nothing waits in the outbox.
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('vp_outbox_v1') || '[]').length)).toBe(0);
+    await expect.poll(() => outboxSize(page)).toBe(0);
 
     await page.goto('/me');
     await expect(page.getByRole('heading', { name: 'My learning' })).toBeVisible();
@@ -30,7 +30,7 @@ test.describe('learner', () => {
     await expect(page.locator('.card')).toBeVisible();
     await page.waitForLoadState('networkidle');
     await context.setOffline(true);
-    const outbox = () => page.evaluate(() => JSON.parse(localStorage.getItem('vp_outbox_v1') || '[]').length);
+    const outbox = () => outboxSize(page);
     // Answer whatever comes up until a few answers wait on this device.
     for (let i = 0; i < 40 && (await outbox()) < 3; i++) {
       for (const name of [/Got it, test me soon/, /^Continue/, /I don't know/]) {

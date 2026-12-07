@@ -9,8 +9,20 @@
  * - other 4xx answers will never succeed: the item becomes a dead letter,
  *   kept (not deleted) and shown, so nothing disappears silently.
  *
+ * Shared devices: each answer is tagged with the account that gave it, and
+ * only the signed-in account's answers are sent. Answers of another account
+ * wait on the device ("held") until that account signs in here again. A
+ * guest who signs in brings their answers along, as the server brings their
+ * progress along. The server double-checks the tag (see SendResult).
+ *
  * Storage, sending and time are injected, so this runs in tests without a browser.
  */
+
+/** Who is signed in on this device. */
+export interface OutboxOwner {
+  id: string;
+  guest: boolean;
+}
 
 export interface OutboxItem<T> {
   id: string;
@@ -20,6 +32,8 @@ export interface OutboxItem<T> {
   nextAt: number;
   status: 'pending' | 'dead';
   lastError?: string;
+  /** The account that gave the answer. Missing when no account was known yet: it goes to whoever is signed in. */
+  owner?: string;
 }
 
 export interface OutboxStorage {
@@ -27,8 +41,13 @@ export interface OutboxStorage {
   save(value: string): void;
 }
 
-/** The result of one send: an HTTP status, or 0 for a network failure. */
-export type SendResult = { status: number; error?: string };
+/**
+ * The result of one send: an HTTP status, or 0 for a network failure.
+ * `otherAccount` means the server is signed in as someone other than the
+ * answer's owner: the answer waits (it is not dead) and the page should
+ * find out who is signed in now.
+ */
+export type SendResult = { status: number; error?: string; otherAccount?: boolean };
 
 export interface OutboxOptions<T> {
   storage: OutboxStorage;
@@ -38,6 +57,8 @@ export interface OutboxOptions<T> {
   newId?: () => string;
   /** Cap on stored items; the oldest pending items are kept, the newest dropped past it. */
   maxItems?: number;
+  /** Called when the server says another account is signed in (see SendResult). */
+  onOtherAccount?: () => void;
 }
 
 export const BASE_DELAY_MS = 1_000;
@@ -57,14 +78,27 @@ export function classify(status: number): 'done' | 'retry' | 'dead' {
 }
 
 export interface OutboxState {
+  /** Waiting to be sent, for the signed-in account. */
   pending: number;
+  /** Refused for good, for the signed-in account. */
   dead: number;
+  /** Answers of other accounts, waiting on this device until they sign in here again. */
+  held: number;
   sending: boolean;
   lastError?: string;
 }
 
+interface Stored<T> {
+  owner: OutboxOwner | null;
+  items: OutboxItem<T>[];
+}
+
+const isItem = <T>(x: unknown): x is OutboxItem<T> => !!x && typeof x === 'object' && typeof (x as OutboxItem<T>).id === 'string';
+const isOwner = (x: unknown): x is OutboxOwner => !!x && typeof x === 'object' && typeof (x as OutboxOwner).id === 'string' && typeof (x as OutboxOwner).guest === 'boolean';
+
 export class Outbox<T> {
   private items: OutboxItem<T>[] = [];
+  private owner: OutboxOwner | null = null;
   private flushing: Promise<void> | null = null;
   private listeners = new Set<(s: OutboxState) => void>();
   private readonly now: () => number;
@@ -80,15 +114,50 @@ export class Outbox<T> {
     try {
       const raw = opts.storage.load();
       const parsed: unknown = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) this.items = parsed.filter((x): x is OutboxItem<T> => !!x && typeof x === 'object' && typeof (x as OutboxItem<T>).id === 'string');
+      // Version 1 stored a bare list of items; version 2 stores { owner, items }.
+      const list: unknown = Array.isArray(parsed) ? parsed : (parsed as Partial<Stored<T>> | null)?.items;
+      if (Array.isArray(list)) this.items = list.filter(isItem<T>);
+      const owner = Array.isArray(parsed) ? null : (parsed as Partial<Stored<T>> | null)?.owner;
+      this.owner = isOwner(owner) ? owner : null;
     } catch {
       this.items = []; // unreadable storage: start empty rather than crash the page
     }
   }
 
+  /** True for answers the signed-in account may send: its own, and those given before any account was known. */
+  private mine(item: OutboxItem<T>): boolean {
+    return !item.owner || item.owner === this.owner?.id;
+  }
+
   state(): OutboxState {
-    const last = [...this.items].reverse().find((i) => i.lastError);
-    return { pending: this.items.filter((i) => i.status === 'pending').length, dead: this.items.filter((i) => i.status === 'dead').length, sending: !!this.flushing, lastError: last?.lastError };
+    const mine = this.items.filter((i) => this.mine(i));
+    const last = [...mine].reverse().find((i) => i.lastError);
+    return {
+      pending: mine.filter((i) => i.status === 'pending').length,
+      dead: mine.filter((i) => i.status === 'dead').length,
+      held: this.items.length - mine.length,
+      sending: !!this.flushing,
+      lastError: last?.lastError,
+    };
+  }
+
+  /** Who is signed in now (null: nobody). */
+  currentOwner(): OutboxOwner | null {
+    return this.owner;
+  }
+
+  /**
+   * Tell the outbox who is signed in. Call it whenever that may have changed
+   * (page load, sign-in, sign-out). A guest who becomes an account (signs in
+   * or signs up without signing out first) hands their answers to it, the way
+   * the server merges a guest's progress into the account.
+   */
+  setOwner(next: OutboxOwner | null): void {
+    const prev = this.owner;
+    if (prev?.id === next?.id && prev?.guest === next?.guest) return;
+    if (prev?.guest && next && next.id !== prev.id) for (const i of this.items) if (i.owner === prev.id) i.owner = next.id;
+    this.owner = next ? { id: next.id, guest: next.guest } : null;
+    this.changed();
   }
 
   list(): readonly OutboxItem<T>[] {
@@ -103,7 +172,8 @@ export class Outbox<T> {
 
   private changed() {
     try {
-      this.opts.storage.save(JSON.stringify(this.items));
+      const stored: Stored<T> = { owner: this.owner, items: this.items };
+      this.opts.storage.save(JSON.stringify(stored));
     } catch {
       // Storage full or blocked: keep going in memory.
     }
@@ -115,7 +185,7 @@ export class Outbox<T> {
   add(body: T): string {
     const id = this.newId();
     if (this.items.length >= this.maxItems) return id;
-    this.items.push({ id, body, createdAt: this.now(), tries: 0, nextAt: 0, status: 'pending' });
+    this.items.push({ id, body, createdAt: this.now(), tries: 0, nextAt: 0, status: 'pending', ...(this.owner ? { owner: this.owner.id } : {}) });
     this.changed();
     return id;
   }
@@ -133,7 +203,8 @@ export class Outbox<T> {
 
   private async run(force: boolean) {
     for (const item of [...this.items]) {
-      if (item.status !== 'pending') continue;
+      // Another account's answers wait for it; they never hold up this account's.
+      if (item.status !== 'pending' || !this.mine(item)) continue;
       // Strict first-in, first-out: while the oldest answer waits out its backoff, newer ones wait too.
       if (!force && item.nextAt > this.now()) break;
       let result: SendResult;
@@ -142,7 +213,8 @@ export class Outbox<T> {
       } catch (e) {
         result = { status: 0, error: (e as Error).message };
       }
-      const verdict = classify(result.status);
+      // Signed in as someone else than we thought: wait (never dead), and let the page find out who.
+      const verdict = result.otherAccount ? 'retry' : classify(result.status);
       if (verdict === 'done') {
         this.items = this.items.filter((i) => i.id !== item.id);
       } else {
@@ -152,26 +224,39 @@ export class Outbox<T> {
         else item.nextAt = this.now() + retryDelay(item.tries, this.random);
       }
       this.changed();
-      // The connection is down: stop here and keep the order for the next try.
+      if (result.otherAccount) this.opts.onOtherAccount?.();
+      // The connection is down (or the account changed): stop here and keep the order for the next try.
       if (verdict === 'retry') break;
     }
   }
 
   /** When the next pending item may be sent (ms from now), or null if nothing waits. */
   nextDueIn(): number | null {
-    const next = this.items.filter((i) => i.status === 'pending').map((i) => i.nextAt);
+    const next = this.items.filter((i) => i.status === 'pending' && this.mine(i)).map((i) => i.nextAt);
     return next.length ? Math.max(0, Math.min(...next) - this.now()) : null;
   }
 
   /** Put dead letters back in the queue (after the cause is fixed, e.g. signing in again). */
   retryDead(): void {
-    for (const i of this.items) if (i.status === 'dead') Object.assign(i, { status: 'pending', nextAt: 0 });
+    for (const i of this.items) if (i.status === 'dead' && this.mine(i)) Object.assign(i, { status: 'pending', nextAt: 0 });
     this.changed();
   }
 
   /** Remove dead letters the learner chose to discard. */
   discardDead(): void {
-    this.items = this.items.filter((i) => i.status !== 'dead');
+    this.items = this.items.filter((i) => i.status !== 'dead' || !this.mine(i));
+    this.changed();
+  }
+
+  /** Remove answers of other accounts that wait on this device (the learner chose to). */
+  discardHeld(): void {
+    this.items = this.items.filter((i) => this.mine(i));
+    this.changed();
+  }
+
+  /** Remove every answer of one account (it was deleted). */
+  forget(ownerId: string): void {
+    this.items = this.items.filter((i) => i.owner !== ownerId);
     this.changed();
   }
 }

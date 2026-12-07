@@ -150,6 +150,12 @@ export function DashboardPage() {
           </ul>
         </section>
       )}
+
+      <p className="text-center text-sm text-slate-500">
+        <Link to="/account" className="underline">
+          Download or delete your data
+        </Link>
+      </p>
     </div>
   );
 }

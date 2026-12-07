@@ -22,7 +22,7 @@ const isUniqueViolation = (e: unknown, index: string) => e instanceof Error && /
 
 /* ---------------- Decks and cards ---------------- */
 
-function toDeck(r: typeof t.decks.$inferSelect): Deck {
+export function toDeck(r: typeof t.decks.$inferSelect): Deck {
   return {
     id: r.id,
     creatorId: r.creatorId,
@@ -42,7 +42,7 @@ function toDeck(r: typeof t.decks.$inferSelect): Deck {
   };
 }
 
-function toCard(r: typeof t.cards.$inferSelect): Card {
+export function toCard(r: typeof t.cards.$inferSelect): Card {
   return {
     id: r.id,
     deckId: r.deckId,
@@ -177,7 +177,7 @@ export function sqliteDeckStore(db: Db): DeckStore {
 
 /* ---------------- Creators ---------------- */
 
-const toCreator = (r: typeof t.creators.$inferSelect): Creator => ({ ...r });
+export const toCreator = (r: typeof t.creators.$inferSelect): Creator => ({ ...r });
 
 export function sqliteCreatorStore(db: Db): CreatorStore {
   return {
@@ -215,7 +215,7 @@ export function sqliteCreatorStore(db: Db): CreatorStore {
 
 /* ---------------- Users and sessions ---------------- */
 
-function toUser(r: typeof t.users.$inferSelect): StoredUser {
+export function toUser(r: typeof t.users.$inferSelect): StoredUser {
   return {
     id: r.id,
     kind: r.kind,

@@ -30,6 +30,14 @@ export async function signUp(page: Page, prefix = 'e2e'): Promise<string> {
   return username;
 }
 
+/** Answers waiting in the browser's outbox (localStorage: { owner, items }). */
+export function outboxSize(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const stored: unknown = JSON.parse(localStorage.getItem('vp_outbox_v1') || '{}');
+    return (Array.isArray(stored) ? stored : ((stored as { items?: unknown[] }).items ?? [])).length;
+  });
+}
+
 /** WCAG 2.x A and AA problems that matter (serious or critical), with where they are. */
 export async function a11yProblems(page: Page): Promise<string[]> {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

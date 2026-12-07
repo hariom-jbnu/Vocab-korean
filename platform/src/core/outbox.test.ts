@@ -6,7 +6,7 @@ function memoryStorage(initial: string | null = null) {
   return { load: () => value, save: (v: string) => void (value = v), peek: () => value };
 }
 
-function setup(responses: (SendResult | Error)[]) {
+function setup(responses: (SendResult | Error)[], onOtherAccount?: () => void) {
   let t = 1_000_000;
   let n = 0;
   const sent: OutboxItem<{ q: number }>[] = [];
@@ -16,6 +16,7 @@ function setup(responses: (SendResult | Error)[]) {
     now: () => t,
     random: () => 0.5,
     newId: () => `id-${++n}`,
+    onOtherAccount,
     send: async (item) => {
       sent.push(structuredClone(item));
       const r = responses.shift() ?? { status: 200 };
@@ -53,7 +54,7 @@ describe('outbox', () => {
       ['id-2', 2],
     ]);
     expect(box.state()).toMatchObject({ pending: 0, dead: 0 });
-    expect(storage.peek()).toBe('[]');
+    expect(JSON.parse(storage.peek()!).items).toEqual([]);
   });
 
   it('keeps answers through a dropped connection and sends them later, oldest first', async () => {
@@ -114,5 +115,96 @@ describe('outbox', () => {
     await box.flush({ force: true });
     expect(sent).toHaveLength(2);
     expect(box.state().pending).toBe(0);
+  });
+});
+
+describe('outbox on a shared device', () => {
+  const ana = { id: 'ana', guest: false };
+  const ben = { id: 'ben', guest: false };
+
+  it('sends only the signed-in account’s answers; another account’s wait without holding anything up', async () => {
+    const { box, sent } = setup([]);
+    box.setOwner(ana);
+    box.add({ q: 1 });
+    box.setOwner(null); // Ana signs out before her answer could be sent
+    box.setOwner(ben);
+    box.add({ q: 2 });
+    expect(box.state()).toMatchObject({ pending: 1, held: 1 });
+    await box.flush();
+    expect(sent.map((s) => [s.body.q, s.owner])).toEqual([[2, 'ben']]);
+    expect(box.nextDueIn()).toBeNull();
+
+    // Ana signs in here again: her answer goes out under her account.
+    box.setOwner(null);
+    box.setOwner(ana);
+    expect(box.state()).toMatchObject({ pending: 1, held: 0 });
+    await box.flush();
+    expect(sent.map((s) => [s.body.q, s.owner])).toEqual([
+      [2, 'ben'],
+      [1, 'ana'],
+    ]);
+  });
+
+  it('answers given before any account was known go to whoever is signed in', async () => {
+    const { box, sent } = setup([]);
+    box.add({ q: 1 });
+    box.setOwner(ben);
+    await box.flush();
+    expect(sent.map((s) => [s.body.q, s.owner])).toEqual([[1, undefined]]);
+  });
+
+  it('a guest who signs in brings their answers along, but not after signing out first', () => {
+    const { box } = setup([]);
+    box.setOwner({ id: 'guest-1', guest: true });
+    box.add({ q: 1 });
+    box.setOwner(ana); // signed in straight from the guest session: the server merges the guest too
+    expect(box.list()[0].owner).toBe('ana');
+    expect(box.state()).toMatchObject({ pending: 1, held: 0 });
+
+    box.setOwner({ id: 'guest-2', guest: true });
+    box.add({ q: 2 });
+    box.setOwner(null);
+    box.setOwner(ben);
+    expect(box.list()[1].owner).toBe('guest-2');
+    expect(box.state()).toMatchObject({ pending: 0, held: 2 });
+  });
+
+  it('when the server is signed in as someone else, the answer waits (never dead) and the page is told', async () => {
+    let told = 0;
+    const { box, sent } = setup([{ status: 409, error: 'This answer belongs to another account.', otherAccount: true }], () => told++);
+    box.setOwner(ana);
+    box.add({ q: 1 });
+    box.add({ q: 2 });
+    await box.flush();
+    expect(sent).toHaveLength(1);
+    expect(told).toBe(1);
+    expect(box.state()).toMatchObject({ pending: 2, dead: 0 });
+    expect(box.list()[0].tries).toBe(1);
+  });
+
+  it('remembers who was signed in across a reload, and reads the old storage format', () => {
+    const { box, storage } = setup([]);
+    box.setOwner(ana);
+    box.add({ q: 1 });
+    const reloaded = new Outbox<{ q: number }>({ storage, send: async () => ({ status: 200 }) });
+    expect(reloaded.currentOwner()).toEqual(ana);
+    expect(reloaded.state()).toMatchObject({ pending: 1, held: 0 });
+
+    const v1 = JSON.stringify([{ id: 'a', body: { q: 1 }, createdAt: 0, tries: 0, nextAt: 0, status: 'pending' }]);
+    const old = new Outbox<{ q: number }>({ storage: memoryStorage(v1), send: async () => ({ status: 200 }) });
+    expect(old.currentOwner()).toBeNull();
+    expect(old.state()).toMatchObject({ pending: 1, held: 0 });
+  });
+
+  it('discards other accounts’ answers on request, and forgets a deleted account’s', () => {
+    const { box } = setup([]);
+    box.setOwner(ana);
+    box.add({ q: 1 });
+    box.setOwner(ben);
+    box.add({ q: 2 });
+    box.discardHeld();
+    expect(box.list().map((i) => i.body.q)).toEqual([2]);
+    box.forget('ben');
+    expect(box.list()).toEqual([]);
   });
 });

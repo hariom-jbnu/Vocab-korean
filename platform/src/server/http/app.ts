@@ -17,6 +17,7 @@ import { codeProblem, normalizeCode } from '../../core/code';
 import { slugFromHost } from '../../core/tenant';
 import { SKILL_MODES, type SkillMode, type User } from '../../core/types';
 import type { Container } from '../container';
+import { AccountError } from '../services/account';
 import { AuthError } from '../services/auth';
 import { DeckError, parseOrThrow } from '../services/decks';
 import { cardMediaSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
@@ -171,8 +172,8 @@ export function createApp(c: Container, opts: AppOptions = {}) {
 
   app.onError((err, ctx) => {
     if (err instanceof HTTPException) return ctx.json({ error: err.message }, err.status);
-    if (err instanceof DeckError || err instanceof AuthError || err instanceof ModerationError) {
-      if (err instanceof DeckError && err.retryAfterMs) ctx.header('Retry-After', String(Math.ceil(err.retryAfterMs / 1000)));
+    if (err instanceof DeckError || err instanceof AuthError || err instanceof ModerationError || err instanceof AccountError) {
+      if ((err instanceof DeckError || err instanceof AccountError) && err.retryAfterMs) ctx.header('Retry-After', String(Math.ceil(err.retryAfterMs / 1000)));
       return ctx.json({ error: err.message }, err.status);
     }
     if (err instanceof MediaRejectedError) return ctx.json({ error: err.message }, 400);
@@ -231,6 +232,29 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   app.patch('/api/me/settings', async (ctx) => {
     const user = await userOrGuest(ctx);
     return ctx.json({ settings: await c.dashboard.updateSettings(user, await ctx.req.json().catch(() => ({}))) });
+  });
+
+  /* ---------------- Your data ---------------- */
+
+  /** Everything stored about this account, as one JSON file. */
+  app.get('/api/me/export', async (ctx) => {
+    const user = ctx.get('user');
+    if (!user) throw new HTTPException(401, { message: 'Nothing is stored for this browser yet.' });
+    const data = await c.account.exportData(user);
+    return ctx.body(JSON.stringify(data, null, 2), 200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="vocab-my-data-${data.exportedAt.slice(0, 10)}.json"`,
+      'Cache-Control': 'no-store',
+    });
+  });
+
+  /** Delete this account and everything it owns. The browser is signed out. */
+  app.delete('/api/me', async (ctx) => {
+    const user = ctx.get('user');
+    if (!user) throw new HTTPException(401, { message: 'Nothing is stored for this browser yet.' });
+    const { files } = await c.account.deleteAccount(user, await ctx.req.json().catch(() => ({})));
+    deleteCookie(ctx, SESSION_COOKIE, { path: '/' });
+    return ctx.json({ ok: true, files });
   });
 
   app.post('/api/auth/guest', async (ctx) => {
@@ -323,8 +347,12 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   });
 
   app.post('/api/progress', async (ctx) => {
+    const body: unknown = await ctx.req.json().catch(() => ({}));
+    // An answer from a shared device's outbox names its account: never store it under someone else.
+    const forUser = body && typeof body === 'object' && 'forUser' in body ? body.forUser : undefined;
+    if (forUser !== undefined && forUser !== ctx.get('user')?.id) return ctx.json({ error: 'This answer belongs to another account.', code: 'other-account' }, 409);
     const user = await userOrGuest(ctx);
-    const { state, duplicate, leech } = await c.progress.recordAnswer(user, await ctx.req.json().catch(() => ({})));
+    const { state, duplicate, leech } = await c.progress.recordAnswer(user, body);
     return ctx.json({ state, duplicate, leech });
   });
 

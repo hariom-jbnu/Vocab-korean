@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { createDeckSchema, updateDeckSchema, brandingSchema } from '../services/decks';
 import { answerSchema, pauseSchema } from '../services/progress';
 import { settingsSchema } from '../services/dashboard';
+import { deleteAccountSchema, EXPORTS_PER_HOUR } from '../services/account';
 import { cardMediaSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
 
 /** Who may call a route. */
@@ -42,6 +43,32 @@ export const ROUTES: RouteDoc[] = [
 
   // Accounts
   { method: 'get', path: '/api/me', tag: 'Accounts', summary: 'The signed-in user and their creator page, or nulls', access: 'anyone' },
+  {
+    method: 'get',
+    path: '/api/me/export',
+    tag: 'Accounts',
+    summary: 'Download everything stored about this account, as one JSON file',
+    description:
+      'The account (without its password hash), settings, creator page, decks with every word, memory state per word and skill, every answer, paused words, reports filed and uploads (their URLs). Sent as an attachment and never cached.',
+    access: 'learner',
+    responses: { 401: 'This browser has no account or guest session.', 429: `${EXPORTS_PER_HOUR} downloads an hour per account.` },
+  },
+  {
+    method: 'delete',
+    path: '/api/me',
+    tag: 'Accounts',
+    summary: 'Delete this account and everything it owns, and sign out',
+    description:
+      'Removes the creator page, its decks and words, progress, answers, paused words, settings, sessions and uploads nothing else uses. Reports the account filed stay for moderators without its id. Confirm with the account’s name and, for accounts with a password, the password.',
+    access: 'learner',
+    body: json(deleteAccountSchema),
+    responses: {
+      400: 'The confirmation does not match.',
+      401: 'Wrong password, or no session.',
+      403: 'The only admin cannot delete their account.',
+      429: 'Too many tries; wait a few minutes.',
+    },
+  },
   { method: 'post', path: '/api/auth/guest', tag: 'Accounts', summary: 'Start a guest session (practice without an account)', access: 'anyone' },
   {
     method: 'post',
@@ -112,7 +139,7 @@ export const ROUTES: RouteDoc[] = [
       'Returns the new memory state, `duplicate` when the clientId was already stored, and `leech` when this answer made the word one that keeps slipping. The deck’s desired retention is used.',
     access: 'learner',
     body: json(answerSchema),
-    responses: { 400: 'Invalid answer.', 404: 'The card is not in that deck.' },
+    responses: { 400: 'Invalid answer.', 404: 'The card is not in that deck.', 409: 'The answer names another account than the one signed in (`code: other-account`); nothing was stored.' },
   },
   {
     method: 'post',

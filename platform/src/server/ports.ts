@@ -160,6 +160,52 @@ export interface ReportStore {
   resolveForTarget(targetType: ReportTarget, targetId: string): Promise<void>;
 }
 
+/* ---------------- Accounts: a learner's own data ---------------- */
+
+/** One answer as the learner gave it. */
+export interface ExportedAnswer {
+  deckId: string;
+  cardId: string;
+  skill: string;
+  outcome: string;
+  grade: number;
+  ms?: number;
+  at: string;
+}
+
+/**
+ * Everything stored about one account, in one JSON file. Secrets stay out:
+ * no password hash, no session tokens, no file paths on the server.
+ */
+export interface AccountExport {
+  format: 'vocab-platform-account';
+  version: 1;
+  exportedAt: string;
+  account: User & { signsInWith: Array<'password' | 'google'> };
+  settings: LearnerSettings | null;
+  creator: Creator | null;
+  decks: Array<Deck & { cards: Card[] }>;
+  progress: Array<{ deckId: string; cardId: string; skill: SkillMode; state: SrsState; due: string; updatedAt: string }>;
+  answers: ExportedAnswer[];
+  paused: PausedRow[];
+  reports: Array<Pick<Report, 'targetType' | 'targetId' | 'deckId' | 'reason' | 'note' | 'status' | 'createdAt'>>;
+  media: Array<{ id: string; mime: string; size: number; url: string; createdAt: string }>;
+}
+
+export interface AccountStore {
+  /** Everything stored about the account, or null if there is no such account. */
+  exportData(userId: string): Promise<AccountExport | null>;
+  /**
+   * Delete the account and everything it owns, in one transaction: its creator
+   * page, decks and words (other learners' progress on them too, though their
+   * answer history stays theirs), its progress, answers, paused words, settings
+   * and sessions. Reports it filed stay for moderators, without its id. Returns
+   * its uploads that nothing uses any more, for the caller to remove (files
+   * live outside the database).
+   */
+  deleteAccount(userId: string): Promise<{ deleted: boolean; mediaIds: string[] }>;
+}
+
 /* ---------------- Infrastructure ---------------- */
 
 /** Upkeep of the database itself: health check, pruning, backups. */

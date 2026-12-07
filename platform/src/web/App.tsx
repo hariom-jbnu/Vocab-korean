@@ -15,6 +15,7 @@ import { AdminPage } from './pages/Admin';
 import { DocsPage } from './pages/Docs';
 import { ApiReferencePage } from './pages/ApiReference';
 import { DashboardPage } from './pages/Dashboard';
+import { AccountPage } from './pages/Account';
 import { OfflineBanners } from './offline/Banners';
 
 export function App() {
@@ -33,6 +34,7 @@ export function App() {
           <Route path="/p/:code" element={<DeckPage />} />
           <Route path="/p/:code/:mode" element={<PracticePage />} />
           <Route path="/me" element={<DashboardPage />} />
+          <Route path="/account" element={<AccountPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/studio" element={<StudioPage />} />
           <Route path="/studio/new" element={<NewDeckPage />} />
@@ -43,7 +45,7 @@ export function App() {
           <Route path="*" element={<CatchAll />} />
         </Routes>
       </main>
-      <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-200 px-4 py-4 text-center text-xs text-slate-500">
         Local prototype · data stays on this computer ·{' '}
         <Link to="/docs" className="underline">
           Manual
@@ -51,6 +53,10 @@ export function App() {
         ·{' '}
         <Link to="/docs/api" className="underline">
           API
+        </Link>{' '}
+        ·{' '}
+        <Link to="/account" className="whitespace-nowrap underline">
+          Your data
         </Link>
       </footer>
     </div>
@@ -121,7 +127,9 @@ function Header() {
         <div className="ml-auto flex shrink-0 items-center gap-2 text-sm">
           {member ? (
             <>
-              <span className="hidden text-slate-600 sm:inline">{user.displayName}</span>
+              <Link to="/account" className="hidden rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-slate-100 sm:inline" title="Your account and data">
+                {user.displayName}
+              </Link>
               <button className="rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-slate-100" onClick={logout}>
                 Sign out
               </button>

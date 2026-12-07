@@ -34,8 +34,31 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 11 | Dependency security: patched static-file advisory, audit in CI, Dependabot | done |
 | 13 | Pictures on words: shown in practice, editor upload, Anki import, metadata stripped from every upload | done |
 | 14 | Installable app and offline practice: service worker, Save for offline, offline notice, update prompt | done |
+| 15 | Learner data rights: download all my data, delete my account; queued answers stay with their account on shared devices | done |
 
 ## Log
+
+### Cycle 15: your data, and shared devices (done)
+
+**Audit**
+- A learner could not see or take away what the site stores about them, and could not delete their account; only an operator with database access could. App stores and the GDPR expect both inside the product, and learners here are often school students.
+- The answer outbox (cycle 4) sent queued answers under whoever was signed in when they finally went out. On a shared tablet, one learner's offline answers could land in the next learner's progress.
+- Nothing linked answers, media rows or creators to users by foreign key, so a naive `delete from users` would have failed (creators) or left personal rows behind (answers, uploads).
+
+**Research** (RESEARCH.md §10): GDPR Art. 17 and 20, Apple 5.1.1(v), OWASP re-authentication; what to keep (moderation reports, other learners' answer logs) and what to remove.
+
+**Changed**
+- **Download my data** (`GET /api/me/export`): one JSON file with the account (no password hash, no tokens), settings, creator page, decks with every word, memory state per word and skill, every answer, paused words, reports filed and uploads as links. `no-store`, 10 an hour.
+- **Delete my account** (`DELETE /api/me`): typed account name plus password (guests type `delete`), 10 tries per 15 minutes; one transaction removes the creator page, decks, words (and everyone's progress on them), the account's answers, progress, paused words, settings and sessions; reports it filed stay under a random id; then its unused upload files are removed and the browser is signed out. The only admin is refused.
+- **Your account page** (`/account`): who is signed in, Download my data, what waits on this device, and the delete form (button stays off until the name matches). Linked from your name in the top bar, the footer and My learning.
+- **Outbox per account**: each queued answer carries its account id; only the signed-in account's answers are sent and others wait ("held") without blocking; a guest who signs in brings theirs along; nothing is sent until the page knows who is signed in. The server refuses an answer whose `forUser` is not the session's account (409 `other-account`, nothing stored), so another tab switching accounts cannot mix them either. The stored format moved to `{ owner, items }` and still reads the old list.
+- OpenAPI documents both routes and the new 409.
+
+**Tested**
+- 220 unit tests (14 new): export contents and absence of secrets; delete removes every row naming the account (checked across all tables), its decks, words, files and other learners' progress on them, while their answer logs and reports stay; wrong name, wrong or missing password, last admin, rate limits; answers naming another account are refused without creating a guest; the outbox holds, adopts, survives reloads and reads the old format.
+- 24 browser tests (2 new, with accessibility checks): download and delete from the account page; on one browser Ana's held answers are not sent while Ben is signed in and go out when Ana signs in again.
+
+**Left for later**: a zip export with the upload files themselves; a grace period (undo for a few days) before deletion; Google re-authentication before deleting a Google-only account.
 
 ### Cycle 14: installable app and offline practice (done)
 

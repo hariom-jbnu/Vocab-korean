@@ -13,6 +13,7 @@ const SECTIONS = [
   ['rules', 'Defaults and teacher rules'],
   ['modes', 'Reading, Listening and Writing'],
   ['accounts', 'Accounts and sign-in'],
+  ['your-data', 'Your data: download or delete'],
   ['safety', 'Reports and moderation'],
   ['data', 'How data is stored'],
   ['api', 'API'],
@@ -127,6 +128,10 @@ export function DocsPage() {
         <p>
           When the site is updated, a note offers <b>Reload</b>; it never reloads by itself, so a practice session is not interrupted. Signing in or out on a shared device clears the saved progress of
           the previous person; saved decks and their files stay until removed.
+        </p>
+        <p>
+          On a shared device, answers that are still waiting to be sent belong to the account that gave them. If someone else signs in before they are sent, they wait on the device and are sent when
+          their own account signs in there again, never under someone else&apos;s. A guest who signs in or creates an account brings their waiting answers along, just like their progress.
         </p>
 
         <h2 id="creators">For teachers and creators</h2>
@@ -316,6 +321,28 @@ export function DocsPage() {
           </li>
           <li>
             <b>Google:</b> locally this opens a pretend Google page where you type any name and email. The real Google sign-in plugs into the same place (see below).
+          </li>
+        </ul>
+
+        <h2 id="your-data">Your data: download or delete</h2>
+        <p>
+          Open <Link to="/account">Your account</Link> (press your name in the top bar, or the link at the bottom of My learning). Guests have the same page.
+        </p>
+        <ul>
+          <li>
+            <b>Download my data</b> gives one JSON file with everything the site stores about you: your account, settings, your creator page, every deck and word you made, how well you know each word
+            in each skill, every answer you gave (with time and result), paused words, reports you filed, and your uploads (as links). Passwords and sign-in tokens are never in it. Ten downloads an
+            hour.
+          </li>
+          <li>
+            <b>Delete my account</b> asks you to type your username (or your name, for a Google account; guests type <code>delete</code>) and, if you have one, your password. It removes your account,
+            your creator page with its decks and words, what students learned on those words, your uploads, progress, answers, paused words, settings and sessions, and signs this browser out. Reports
+            you filed stay for moderators without your name; students keep their own record of what they answered. It cannot be undone, and backups made before keep their copy until they are rotated
+            out (14 by default).
+          </li>
+          <li>The only admin cannot delete their account: make someone else an admin first, so reports can still be handled.</li>
+          <li>
+            <b>This device</b> shows answers that have not reached the server yet, and answers from another account waiting on a shared device (you can discard those).
           </li>
         </ul>
 

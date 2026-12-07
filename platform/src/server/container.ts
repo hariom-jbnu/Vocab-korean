@@ -10,8 +10,10 @@
 import { join } from 'node:path';
 import { openDatabase } from './adapters/sqlite/db';
 import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteSettingsStore, sqliteUserStore } from './adapters/sqlite/stores';
+import { sqliteAccountStore } from './adapters/sqlite/accounts';
 import { localMediaStore, mockGoogleProvider } from './adapters/local';
 import { checkedMediaStore } from './media/files';
+import { createAccountService } from './services/account';
 import { createAuthService } from './services/auth';
 import { createDeckService } from './services/decks';
 import { createImportService } from './services/imports';
@@ -67,6 +69,7 @@ export function createContainer(opts: ContainerOptions) {
     google,
     baseDomain: opts.baseDomain ?? 'localhost',
     auth: createAuthService(stores.users, stores.creators),
+    account: createAccountService({ accounts: sqliteAccountStore(db, sqlite), users: stores.users, media, limiter, log }),
     decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter, media }),
     imports: createImportService({ limiter, media, quotaBytes: opts.mediaQuotaBytes ?? DEFAULT_MEDIA_QUOTA_MB * 1024 * 1024 }),
     moderation: createModerationService({ decks: stores.decks, creators: stores.creators, reports: stores.reports, limiter }),
