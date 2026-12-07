@@ -92,4 +92,36 @@ test.describe('your account', () => {
     await expect(page.getByText('Every answer from this device has reached the server.')).toBeVisible();
     expect((await (await page.request.get('/api/me/export')).json()).answers).toHaveLength(waiting);
   });
+
+  test('rename, change the password and see other devices signed out', async ({ page, playwright }) => {
+    const username = await signUp(page, 'sec');
+    // The same account signed in on a phone.
+    const phone = await playwright.request.newContext({
+      baseURL: test.info().project.use.baseURL,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    });
+    expect((await phone.post('/api/auth/login', { data: { username, password: 'secret123' } })).ok()).toBe(true);
+
+    await page.goto('/account');
+    const devices = page.getByRole('region', { name: 'Signed-in devices' });
+    await expect(devices.getByText('Chrome on Android')).toBeVisible();
+    await expect(devices.getByText('This device')).toBeVisible();
+    expect(await a11yProblems(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Change name' }).click();
+    await page.getByLabel('Name shown on your decks and page').fill('Mina P.');
+    await page.getByRole('button', { name: 'Save name' }).click();
+    await expect(page.getByRole('heading', { name: 'Mina P.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mina P.' })).toBeVisible(); // the top bar too
+
+    await page.getByLabel('Current password').fill('secret123');
+    await page.getByLabel('New password').fill('kimchi stew on fridays');
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page.getByText('Password changed. 1 other device was signed out.')).toBeVisible();
+    await expect(devices.getByText('Chrome on Android')).toHaveCount(0);
+    expect((await (await phone.get('/api/me')).json()).user).toBeNull();
+    expect((await (await page.request.get('/api/me')).json()).user.displayName).toBe('Mina P.');
+    expect(await a11yProblems(page)).toEqual([]);
+    await phone.dispose();
+  });
 });

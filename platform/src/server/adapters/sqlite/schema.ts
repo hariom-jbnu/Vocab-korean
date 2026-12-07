@@ -36,6 +36,8 @@ export const sessions = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     expiresAt: integer('expires_at').notNull(),
     createdAt: text('created_at').notNull(),
+    /** "Chrome on Android": a coarse label from the User-Agent, so a learner can tell their devices apart. The full header is not kept. */
+    device: text('device'),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );

@@ -4,7 +4,7 @@
  */
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Card, Creator, Deck, Report, SkillMode } from '../../../core/types';
 import { SKILL_MODES } from '../../../core/types';
 import type { CreatorStore, DeckStore, LearnerSettings, MaintenanceStore, ProgressStore, RateLimiter, ReportStore, SettingsStore, StoredUser, UserStore } from '../../ports';
@@ -263,8 +263,10 @@ export function sqliteUserStore(db: Db): UserStore {
     async listByRole(role) {
       return db.select().from(t.users).where(eq(t.users.role, role)).orderBy(asc(t.users.createdAt)).all().map(toUser);
     },
-    async createSession({ tokenHash, userId, expiresAt }) {
-      db.insert(t.sessions).values({ tokenHash, userId, expiresAt: expiresAt.getTime(), createdAt: now() }).run();
+    async createSession({ tokenHash, userId, expiresAt, device }) {
+      db.insert(t.sessions)
+        .values({ tokenHash, userId, expiresAt: expiresAt.getTime(), createdAt: now(), device: device ?? null })
+        .run();
     },
     async getSession(tokenHash) {
       const r = db.select().from(t.sessions).where(eq(t.sessions.tokenHash, tokenHash)).get();
@@ -272,6 +274,22 @@ export function sqliteUserStore(db: Db): UserStore {
     },
     async deleteSession(tokenHash) {
       db.delete(t.sessions).where(eq(t.sessions.tokenHash, tokenHash)).run();
+    },
+    async setSessionDevice(tokenHash, device) {
+      db.update(t.sessions).set({ device }).where(eq(t.sessions.tokenHash, tokenHash)).run();
+    },
+    async listSessions(userId, at) {
+      return db
+        .select()
+        .from(t.sessions)
+        .where(and(eq(t.sessions.userId, userId), gt(t.sessions.expiresAt, at.getTime())))
+        .orderBy(desc(t.sessions.createdAt))
+        .all()
+        .map((r) => ({ tokenHash: r.tokenHash, device: orUndef(r.device), createdAt: r.createdAt, expiresAt: new Date(r.expiresAt) }));
+    },
+    async deleteSessionsOf(userId, keep) {
+      const where = keep ? and(eq(t.sessions.userId, userId), ne(t.sessions.tokenHash, keep)) : eq(t.sessions.userId, userId);
+      return db.delete(t.sessions).where(where).run().changes;
     },
     async mergeUser(from, into) {
       if (from === into) return;

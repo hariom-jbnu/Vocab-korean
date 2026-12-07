@@ -95,7 +95,8 @@ const JAPANESE = cards(`
 async function account(username: string, password: string, displayName: string) {
   const existing = await c.stores.users.getByUsername(username);
   if (existing) return existing;
-  const s = await c.auth.register({ username, password, displayName });
+  // Sample accounts keep their easy, documented passwords; real sign-ups go through the password rules.
+  const s = await c.auth.register({ username, password, displayName }, undefined, { checkPassword: false });
   return (await c.stores.users.getById(s.user.id))!;
 }
 

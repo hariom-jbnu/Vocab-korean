@@ -53,6 +53,13 @@ export interface StoredUser extends User {
   googleSub?: string;
 }
 
+export interface StoredSession {
+  tokenHash: string;
+  device?: string;
+  createdAt: string;
+  expiresAt: Date;
+}
+
 export interface UserStore {
   create(input: Omit<StoredUser, 'id' | 'createdAt'>): Promise<StoredUser>;
   getById(id: string): Promise<StoredUser | null>;
@@ -61,9 +68,15 @@ export interface UserStore {
   update(id: string, patch: Partial<Omit<StoredUser, 'id' | 'createdAt'>>): Promise<StoredUser | null>;
   /** Accounts with this role, oldest first. */
   listByRole(role: UserRole): Promise<StoredUser[]>;
-  createSession(input: { tokenHash: string; userId: string; expiresAt: Date }): Promise<void>;
+  createSession(input: { tokenHash: string; userId: string; expiresAt: Date; device?: string }): Promise<void>;
   getSession(tokenHash: string): Promise<{ userId: string; expiresAt: Date } | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  /** Name the device behind a session ("Chrome on Android"). */
+  setSessionDevice(tokenHash: string, device: string): Promise<void>;
+  /** An account's sessions that have not expired by `now`, newest first. */
+  listSessions(userId: string, now: Date): Promise<StoredSession[]>;
+  /** Delete an account's sessions, except the one with token hash `keep`. Returns how many. */
+  deleteSessionsOf(userId: string, keep?: string): Promise<number>;
   /** Move everything a guest did to another user (when a guest signs in to an existing account). */
   mergeUser(fromUserId: string, intoUserId: string): Promise<void>;
 }
@@ -190,6 +203,8 @@ export interface AccountExport {
   paused: PausedRow[];
   reports: Array<Pick<Report, 'targetType' | 'targetId' | 'deckId' | 'reason' | 'note' | 'status' | 'createdAt'>>;
   media: Array<{ id: string; mime: string; size: number; url: string; createdAt: string }>;
+  /** Signed-in browsers: the device label and dates only. */
+  sessions: Array<{ device?: string; createdAt: string; expiresAt: string }>;
 }
 
 export interface AccountStore {
@@ -276,17 +291,47 @@ export interface SessionInfo {
   expiresAt: Date;
 }
 
+/** A signed-in browser, as the account owner sees it. */
+export interface DeviceSession {
+  /** Stable for the session, but not its token or the token's hash. */
+  id: string;
+  device: string;
+  createdAt: string;
+  expiresAt: string;
+  /** The browser asking. */
+  current: boolean;
+}
+
 export interface AuthService {
   /** Start practicing without an account. */
   startGuest(): Promise<SessionInfo>;
-  /** Create an account. If `currentUserId` is a guest, the guest becomes this account and keeps its progress. */
-  register(input: { username: string; password: string; displayName?: string }, currentUserId?: string): Promise<SessionInfo>;
+  /**
+   * Create an account. If `currentUserId` is a guest, the guest becomes this account and keeps its progress.
+   * The password must pass the rules in services/passwords.ts unless `checkPassword` is false (sample data only).
+   */
+  register(input: { username: string; password: string; displayName?: string }, currentUserId?: string, opts?: { checkPassword?: boolean }): Promise<SessionInfo>;
   login(input: { username: string; password: string }, currentUserId?: string): Promise<SessionInfo>;
   /** Finish Google sign-in with a verified profile. */
   signInWithGoogle(profile: GoogleProfile, currentUserId?: string): Promise<SessionInfo>;
   /** The user behind a session token, or null if it is unknown or expired. */
   getUser(token: string): Promise<User | null>;
   logout(token: string): Promise<void>;
+  /** Remember which device a new session belongs to. */
+  labelSession(token: string, device: string): Promise<void>;
+  /** The account's signed-in browsers, the asking one first. */
+  sessions(user: User, token: string): Promise<DeviceSession[]>;
+  /** Sign one other browser out. False if the account has no such session. */
+  endSession(user: User, token: string, sessionId: string): Promise<boolean>;
+  /** Sign every other browser out. Returns how many. */
+  endOtherSessions(user: User, token: string): Promise<number>;
+  /**
+   * Change the password (the current one is required). Every session ends,
+   * this browser's too, and a new one is issued for it, so a stolen session
+   * stops working. Returns that new session and how many others ended.
+   */
+  changePassword(user: User, input: { currentPassword: string; newPassword: string }): Promise<{ session: SessionInfo; ended: number }>;
+  /** Change the name shown for a member. */
+  rename(user: User, displayName: string): Promise<User>;
 }
 
 export interface ModerationService {

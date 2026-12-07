@@ -15,12 +15,13 @@ import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { codeProblem, normalizeCode } from '../../core/code';
 import { slugFromHost } from '../../core/tenant';
+import { deviceLabel } from '../../core/device';
 import { SKILL_MODES, type SkillMode, type User } from '../../core/types';
 import type { Container } from '../container';
 import { AccountError } from '../services/account';
 import { AuthError } from '../services/auth';
 import { DeckError, parseOrThrow } from '../services/decks';
-import { cardMediaSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
+import { cardMediaSchema, cardTextSchema, credentialsSchema, passwordChangeSchema, renameSchema, reportSchema, statusSchema } from './schemas';
 import { buildOpenApi } from './openapi';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../ports';
@@ -71,8 +72,11 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   const log = c.log;
   const publicOrigin = opts.publicUrl ? new URL(opts.publicUrl).origin : undefined;
 
-  const setSession = (ctx: Context<Env>, token: string, expiresAt: Date) =>
+  /** Hand the browser its session cookie, and note which kind of device it is (for "Signed-in devices"). */
+  const setSession = async (ctx: Context<Env>, token: string, expiresAt: Date) => {
     setCookie(ctx, SESSION_COOKIE, token, { httpOnly: true, sameSite: 'Lax', path: '/', expires: expiresAt, secure: !!opts.secureCookies });
+    await c.auth.labelSession(token, deviceLabel(ctx.req.header('user-agent')));
+  };
 
   /**
    * Address of the caller, for rate limits. The socket address unless we sit
@@ -153,7 +157,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const user = ctx.get('user');
     if (user) return user;
     const s = await c.auth.startGuest();
-    setSession(ctx, s.token, s.expiresAt);
+    await setSession(ctx, s.token, s.expiresAt);
     ctx.set('user', s.user);
     return s.user;
   }
@@ -248,6 +252,44 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     });
   });
 
+  /* ---------------- Account security ---------------- */
+
+  app.patch('/api/me', async (ctx) => {
+    const body = parseOrThrow(renameSchema, await ctx.req.json().catch(() => ({})));
+    return ctx.json({ user: await c.auth.rename(member(ctx), body.displayName) });
+  });
+
+  /** Change the password: every other browser is signed out and this one gets a new session. */
+  app.post('/api/me/password', async (ctx) => {
+    const user = member(ctx);
+    const limit = await c.limiter.hit(`password:${user.id}`, 10, 15 * 60 * 1000);
+    if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
+    const body = parseOrThrow(passwordChangeSchema, await ctx.req.json().catch(() => ({})));
+    const { session, ended } = await c.auth.changePassword(user, body);
+    await setSession(ctx, session.token, session.expiresAt);
+    return ctx.json({ user: session.user, ended });
+  });
+
+  /** Browsers signed in to this account. */
+  app.get('/api/me/sessions', async (ctx) => {
+    const user = member(ctx);
+    return ctx.json({ sessions: await c.auth.sessions(user, getCookie(ctx, SESSION_COOKIE) ?? '') });
+  });
+
+  /** Sign every other browser out. */
+  app.delete('/api/me/sessions', async (ctx) => {
+    const user = member(ctx);
+    return ctx.json({ ended: await c.auth.endOtherSessions(user, getCookie(ctx, SESSION_COOKIE) ?? '') });
+  });
+
+  /** Sign one other browser out. */
+  app.delete('/api/me/sessions/:id', async (ctx) => {
+    const user = member(ctx);
+    if (!(await c.auth.endSession(user, getCookie(ctx, SESSION_COOKIE) ?? '', ctx.req.param('id'))))
+      throw new HTTPException(404, { message: 'That device is not signed in (or it is this one: use Sign out).' });
+    return ctx.json({ ok: true });
+  });
+
   /** Delete this account and everything it owns. The browser is signed out. */
   app.delete('/api/me', async (ctx) => {
     const user = ctx.get('user');
@@ -267,7 +309,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many sign-ups from here. Try again later.' });
     const body = parseOrThrow(credentialsSchema, await ctx.req.json().catch(() => ({})));
     const s = await c.auth.register(body, ctx.get('user')?.id);
-    setSession(ctx, s.token, s.expiresAt);
+    await setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
   });
 
@@ -276,7 +318,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
     const body = parseOrThrow(credentialsSchema, await ctx.req.json().catch(() => ({})));
     const s = await c.auth.login(body, ctx.get('user')?.id);
-    setSession(ctx, s.token, s.expiresAt);
+    await setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
   });
 
@@ -303,7 +345,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
       throw new HTTPException(400, { message: e.message });
     });
     const s = await c.auth.signInWithGoogle(profile, ctx.get('user')?.id);
-    setSession(ctx, s.token, s.expiresAt);
+    await setSession(ctx, s.token, s.expiresAt);
     return ctx.redirect(safeNext(decodeURIComponent(expected.split('.')[1] ?? '')));
   }
 

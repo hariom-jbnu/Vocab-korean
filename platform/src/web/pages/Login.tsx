@@ -46,7 +46,9 @@ export function LoginPage() {
           <input className="input" placeholder="Username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
           {mode === 'register' && <input className="input" placeholder="Name shown to students (optional)" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />}
           <input className="input" type="password" placeholder="Password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
-          {mode === 'register' && <p className="text-xs text-slate-500">3 to 24 letters, numbers or _. Password at least 8 characters.</p>}
+          {mode === 'register' && (
+            <p className="text-xs text-slate-500">3 to 24 letters, numbers or _. Password at least 8 characters; a few words in a row work well. Very common passwords are refused.</p>
+          )}
           <ErrorNote error={error} />
           <button className="btn-primary w-full" disabled={busy}>
             {mode === 'login' ? 'Sign in' : 'Create account'}

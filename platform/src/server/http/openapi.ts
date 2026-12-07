@@ -11,7 +11,7 @@ import { createDeckSchema, updateDeckSchema, brandingSchema } from '../services/
 import { answerSchema, pauseSchema } from '../services/progress';
 import { settingsSchema } from '../services/dashboard';
 import { deleteAccountSchema, EXPORTS_PER_HOUR } from '../services/account';
-import { cardMediaSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
+import { cardMediaSchema, cardTextSchema, credentialsSchema, passwordChangeSchema, renameSchema, reportSchema, statusSchema } from './schemas';
 
 /** Who may call a route. */
 export type Access = 'anyone' | 'learner' | 'member' | 'admin';
@@ -43,6 +43,43 @@ export const ROUTES: RouteDoc[] = [
 
   // Accounts
   { method: 'get', path: '/api/me', tag: 'Accounts', summary: 'The signed-in user and their creator page, or nulls', access: 'anyone' },
+  {
+    method: 'patch',
+    path: '/api/me',
+    tag: 'Accounts',
+    summary: 'Change the name shown for this account',
+    access: 'member',
+    body: json(renameSchema),
+    responses: { 400: 'Names are 1 to 60 characters.' },
+  },
+  {
+    method: 'post',
+    path: '/api/me/password',
+    tag: 'Accounts',
+    summary: 'Change the password; every other browser is signed out',
+    description:
+      'Needs the current password. New passwords of at least 8 characters are checked against the most common passwords and against the username, the name and the site name (NIST SP 800-63B). Every session of the account ends; this browser gets a new session cookie. Returns how many other browsers were signed out.',
+    access: 'member',
+    body: json(passwordChangeSchema),
+    responses: { 400: 'The new password is refused (the reason is in `error`), or the account signs in with Google.', 401: 'The current password is not right.', 429: '10 tries per 15 minutes.' },
+  },
+  {
+    method: 'get',
+    path: '/api/me/sessions',
+    tag: 'Accounts',
+    summary: 'Browsers signed in to this account, this one first',
+    description: 'Each has an id, a coarse device label such as “Chrome on Android” (the full User-Agent is not stored), when it signed in and when it expires.',
+    access: 'member',
+  },
+  { method: 'delete', path: '/api/me/sessions', tag: 'Accounts', summary: 'Sign every other browser out', description: 'Returns how many were signed out.', access: 'member' },
+  {
+    method: 'delete',
+    path: '/api/me/sessions/:id',
+    tag: 'Accounts',
+    summary: 'Sign one other browser out',
+    access: 'member',
+    responses: { 404: 'No such session on this account (this browser itself signs out with POST /api/auth/logout).' },
+  },
   {
     method: 'get',
     path: '/api/me/export',
@@ -77,7 +114,11 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Create an account; a guest’s progress moves into it',
     access: 'anyone',
     body: json(credentialsSchema),
-    responses: { 400: 'Invalid username or password.', 409: 'That username is taken.', 429: '20 sign-ups an hour per address.' },
+    responses: {
+      400: 'Invalid username, or a password that is too short, too common or built from the username, the name or the site (the reason is in `error`).',
+      409: 'That username is taken.',
+      429: '20 sign-ups an hour per address.',
+    },
   },
   {
     method: 'post',

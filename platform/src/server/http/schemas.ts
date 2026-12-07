@@ -30,3 +30,10 @@ export const cardTextSchema = z.object({
 });
 
 export const cardMediaSchema = z.object({ mediaId: z.string().nullable().describe('A media id from POST /api/media, or null to remove the file.') });
+
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().max(200),
+  newPassword: z.string().max(200).describe('At least 8 characters; common passwords and ones built from the username, the name or the site are refused.'),
+});
+
+export const renameSchema = z.object({ displayName: z.string().max(200).describe('1 to 60 characters, shown on decks and the creator page header.') });

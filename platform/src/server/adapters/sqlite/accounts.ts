@@ -82,6 +82,13 @@ export function sqliteAccountStore(db: Db, sqlite: Sqlite): AccountStore {
           .orderBy(asc(t.media.createdAt))
           .all()
           .map((m) => ({ id: m.id, mime: m.mime, size: m.size, url: `/media/${m.id}`, createdAt: m.createdAt })),
+        sessions: db
+          .select()
+          .from(t.sessions)
+          .where(eq(t.sessions.userId, userId))
+          .orderBy(asc(t.sessions.createdAt))
+          .all()
+          .map((r) => ({ device: orUndef(r.device), createdAt: r.createdAt, expiresAt: new Date(r.expiresAt).toISOString() })),
       };
     },
 

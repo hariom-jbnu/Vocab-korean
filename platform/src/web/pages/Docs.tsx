@@ -320,6 +320,14 @@ export function DocsPage() {
             <b>Username and password:</b> passwords are hashed with scrypt and a random salt. Sessions are random tokens in an httpOnly cookie; only a hash of the token is stored.
           </li>
           <li>
+            <b>Choosing a password:</b> at least 8 characters, with no rules about capitals or symbols; a few words in a row make a strong one. The 2,000 or so most common passwords, runs like
+            <code>12345678</code>, and passwords built from your username, your name or this site&apos;s name (<code>mina2024</code>, <code>Vocab123!</code>) are refused, and the message says why.
+          </li>
+          <li>
+            <b>Your account page</b> (press your name in the top bar): change your name or password, and see the devices you are signed in on (as &ldquo;Chrome on Android&rdquo; and the like). Sign
+            out one you do not recognise, or all others at once. Changing the password signs out every other device.
+          </li>
+          <li>
             <b>Google:</b> locally this opens a pretend Google page where you type any name and email. The real Google sign-in plugs into the same place (see below).
           </li>
         </ul>

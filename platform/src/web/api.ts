@@ -30,6 +30,14 @@ async function call<T>(method: string, url: string, body?: unknown, contentType 
 }
 
 export type StudioDeck = Deck & { cardCount: number };
+/** A browser signed in to this account. */
+export interface DeviceSession {
+  id: string;
+  device: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
 import type { PausedWord } from '../core/dashboard';
 export type { PausedWord };
 export type CreatorPageData = {
@@ -58,6 +66,11 @@ export const api = {
   /** A plain link downloads it: the browser sends the session cookie and saves the attachment. */
   myDataUrl: '/api/me/export',
   deleteAccount: (b: { confirm: string; password?: string }) => call<{ ok: true; files: number }>('DELETE', '/api/me', b),
+  rename: (displayName: string) => call<{ user: User }>('PATCH', '/api/me', { displayName }),
+  changePassword: (b: { currentPassword: string; newPassword: string }) => call<{ user: User; ended: number }>('POST', '/api/me/password', b),
+  sessions: () => call<{ sessions: DeviceSession[] }>('GET', '/api/me/sessions'),
+  endSession: (id: string) => call<{ ok: true }>('DELETE', `/api/me/sessions/${encodeURIComponent(id)}`),
+  endOtherSessions: () => call<{ ended: number }>('DELETE', '/api/me/sessions'),
 
   deckByCode: (code: string) => call<PracticeDeck>('GET', `/api/decks/code/${encodeURIComponent(code)}`),
   creatorPage: (slug: string) => call<CreatorPageData>('GET', `/api/creators/${encodeURIComponent(slug)}`),

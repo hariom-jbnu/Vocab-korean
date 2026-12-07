@@ -35,8 +35,30 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 13 | Pictures on words: shown in practice, editor upload, Anki import, metadata stripped from every upload | done |
 | 14 | Installable app and offline practice: service worker, Save for offline, offline notice, update prompt | done |
 | 15 | Learner data rights: download all my data, delete my account; queued answers stay with their account on shared devices | done |
+| 16 | Account security: password rules (NIST), change password, signed-in devices, change name | done |
 
 ## Log
+
+### Cycle 16: passwords and signed-in devices (done)
+
+**Audit**
+- Members could not change their password or their name, and could not see or end other sessions: a password typed on a school computer stayed valid, and a stolen session cookie lived 30 days with nothing the owner could do.
+- Sign-up accepted any 8 characters, including `password`, `12345678` and the username with digits.
+
+**Research** (RESEARCH.md §11): NIST SP 800-63B rev. 4 (blocklist, context words, no composition rules, length), OWASP ASVS 5 (change needs the current password; end other sessions), SecLists' common-password list.
+
+**Changed**
+- **Password rules** for sign-up and password changes: at least 8 characters, no composition rules; refused if among the 2,087 most common passwords of that length, a run or repeat, or built from the username, the name or the site (look-alike characters included). Every refusal says why. Sample accounts (`npm run seed`) keep their documented passwords.
+- **Change password** (`POST /api/me/password`): current password required, 10 tries per 15 minutes; every session ends and this browser gets a new one.
+- **Signed-in devices** (`GET/DELETE /api/me/sessions`, `DELETE /api/me/sessions/:id`): each session is labelled at sign-in ("Firefox on Mac"; the User-Agent itself is not stored, migration `0004`), listed with this device first, and can be signed out one by one or all at once. Labels are in the data download.
+- **Change name** (`PATCH /api/me`), in place on the account page (Enter saves, Escape keeps the old one).
+- Account page: Password and Signed-in devices sections; the sign-up hint now suggests passphrases.
+
+**Tested**
+- 235 unit tests (15 new): the rules (common, runs, context words with look-alikes, long passphrases accepted), sign-up refusals with reasons, sign-in unaffected, password change (wrong current, same as before, weak, Google account, rate limit, other browsers and the old cookie signed out, new password works), device labels for 8 browser/system pairs, listing and ending sessions (not another account's), name changes.
+- 25 browser tests (1 new): rename, change the password, the phone session disappears from the list and is signed out; accessibility checked with the forms filled.
+
+**Left for later**: password reset and sign-in notices by email (needs a mail adapter); a 15-character minimum or a second factor; showing when each device was last used.
 
 ### Cycle 15: your data, and shared devices (done)
 
