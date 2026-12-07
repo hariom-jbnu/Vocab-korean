@@ -107,10 +107,10 @@ export function HomePage() {
       {samples.length > 0 && (
         <section>
           <h2 className="mb-3 text-lg font-semibold">Sample decks</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {samples.map((d) => (
               <Link key={d.code} to={`/p/${d.code}`} className="card flex items-center gap-4 transition hover:border-brand">
-                <span className="rounded-xl bg-slate-900 px-3 py-2 font-mono text-lg font-bold tracking-widest text-white">{d.code}</span>
+                <span className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 font-mono text-lg font-bold tracking-widest text-white">{d.code}</span>
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{d.title}</span>
                   <span className="text-sm text-slate-500">
@@ -134,7 +134,7 @@ export function HomePage() {
         </p>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           ['For students', 'Enter a code and start. Your progress is saved in this browser as a guest; sign up later to keep it.'],
           ['For teachers', 'Paste a word list, get a code, share it. Turn rules on or off and add your logo and title.'],

@@ -500,7 +500,7 @@ export function BrandingForm({ value, onChange }: { value: Branding; onChange: (
   const set = (k: keyof Branding, v: string) => onChange({ ...value, [k]: v || undefined });
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="text-sm font-medium">Top bar title</span>
           <input className="input mt-1" maxLength={60} value={value.title ?? ''} onChange={(e) => set('title', e.target.value)} placeholder="Learn Korean with Priya" />
@@ -646,7 +646,7 @@ function SettingsTab({ deck, onSaved }: { deck: Deck; onSaved: (d: Deck) => void
           <span className="text-sm font-medium">Description</span>
           <input className="input mt-1" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </label>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block">
             <span className="text-sm font-medium">Language to learn</span>
             {lang('targetLang')}
@@ -660,7 +660,7 @@ function SettingsTab({ deck, onSaved }: { deck: Deck; onSaved: (d: Deck) => void
             {lang('altLang', true)}
           </label>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block">
             <span className="text-sm font-medium">Script code</span>
             <input className="input mt-1" value={f.script} onChange={(e) => setF({ ...f, script: e.target.value })} placeholder="Hang, Latn, Deva…" />

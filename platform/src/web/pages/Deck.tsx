@@ -77,7 +77,7 @@ export function DeckPage() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {modes.map((m) => (
           <Link key={m} to={`/p/${deck.code}/${m}`} className="card flex items-center gap-4 transition hover:border-brand hover:shadow">
             <span className="text-3xl">{MODE_INFO[m].icon}</span>

@@ -28,7 +28,9 @@ test.describe('fits a phone and a laptop', () => {
       '/login',
     ];
     const problems: string[] = [];
+    // 320 px: WCAG 1.4.10 Reflow (nothing scrolls sideways; tap sizes are checked at the phone width). 375 px: a common phone. 1280 px: a laptop.
     for (const [width, minTarget] of [
+      [320, 0],
       [375, 44],
       [1280, 24],
     ]) {

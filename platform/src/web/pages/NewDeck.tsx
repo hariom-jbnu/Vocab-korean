@@ -152,7 +152,7 @@ export function NewDeckPage() {
           <span className="text-sm font-medium">Description (optional)</span>
           <input className="input mt-1" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Words from today's video" />
         </label>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block">
             <span className="text-sm font-medium">Language to learn</span>
             {langSelect(targetLang, setTargetLang)}

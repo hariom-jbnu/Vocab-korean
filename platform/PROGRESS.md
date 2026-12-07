@@ -61,6 +61,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 
 **Verified**
 - 33 browser tests pass (2 new); 247 unit tests pass; first-load JavaScript 82.4 KB of 95 KB.
+- Follow-up after CI: on the CI machine's fonts the home page's sample-deck grid was 7 px too wide at 375 px (a grid column cannot shrink below a truncated title's full width) and selects were 43 px. Grids now use `grid-cols-1` (minmax(0, 1fr)), inputs and selects are at least 44 px, long words in the manual wrap, file pickers fit their box, and the layout test also checks 320 px (WCAG 1.4.10 Reflow) so font differences have room.
 
 
 ### Cycle 18: a way back in after a forgotten password (done)

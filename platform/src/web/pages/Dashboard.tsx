@@ -49,7 +49,7 @@ export function DashboardPage() {
         <p className="text-sm text-slate-500">{formatDay(data.today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       </header>
 
-      <section aria-label="Today" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Today" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Reviews due now" value={data.totals.dueNow} hint={`${data.totals.dueToday} by the end of today, all skills`} hero />
         <StatTile label="Day streak" value={data.streak.current} hint={data.streak.todayCounts ? `Best: ${data.streak.best} days` : 'Practice today to keep it going'} />
         <GoalTile goal={data.goal} onSaved={load} />

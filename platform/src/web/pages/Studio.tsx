@@ -62,7 +62,7 @@ export function StudioPage() {
           : paste a word list or import a CSV or Anki file, and get a code.
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {decks.map((d) => (
             <Link key={d.id} to={`/studio/decks/${d.id}`} className="card flex items-center gap-4 transition hover:border-brand">
               <span className="rounded-xl bg-slate-900 px-3 py-2 font-mono text-lg font-bold tracking-widest text-white">{d.code}</span>
