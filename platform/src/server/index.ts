@@ -33,6 +33,7 @@ function start() {
     dbFile: config.dbFile,
     mediaDir: config.mediaDir,
     baseDomain: config.baseDomain,
+    publicUrl: config.publicUrl,
     backupDir: config.backupDir,
     backupKeep: config.backupKeep,
     mediaQuotaBytes: config.mediaQuotaBytes,

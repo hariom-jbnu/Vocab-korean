@@ -11,7 +11,8 @@ import { createDeckSchema, updateDeckSchema, brandingSchema } from '../services/
 import { answerSchema, pauseSchema } from '../services/progress';
 import { settingsSchema } from '../services/dashboard';
 import { deleteAccountSchema, EXPORTS_PER_HOUR } from '../services/account';
-import { cardMediaSchema, cardTextSchema, credentialsSchema, passwordChangeSchema, renameSchema, reportSchema, statusSchema } from './schemas';
+import { cardMediaSchema, cardTextSchema, credentialsSchema, passwordChangeSchema, renameSchema, reportSchema, resetCheckSchema, resetLinkSchema, resetPasswordSchema, statusSchema } from './schemas';
+import { RESET_LINK_HOURS } from '../services/recovery';
 
 /** Who may call a route. */
 export type Access = 'anyone' | 'learner' | 'member' | 'admin';
@@ -130,6 +131,27 @@ export const ROUTES: RouteDoc[] = [
     responses: { 401: 'Wrong username or password.', 429: '30 tries per 15 minutes per address.' },
   },
   { method: 'post', path: '/api/auth/logout', tag: 'Accounts', summary: 'End the session', access: 'anyone' },
+  {
+    method: 'post',
+    path: '/api/auth/reset/check',
+    tag: 'Accounts',
+    summary: 'Whose password reset link this is',
+    description: 'Returns the username, the display name and when the link expires. Every unusable link (unknown, used or expired) gets the same 410 answer.',
+    access: 'anyone',
+    body: json(resetCheckSchema),
+    responses: { 410: 'The link has expired or was already used.', 429: '30 tries per 15 minutes per address (shared with the next call).' },
+  },
+  {
+    method: 'post',
+    path: '/api/auth/reset',
+    tag: 'Accounts',
+    summary: 'Set a new password with a reset link; every device is signed out',
+    description:
+      'The link works once. The new password follows the sign-up rules. Every session of the account ends and nobody is signed in: sign in with the new password afterwards. Returns the username and how many sessions ended.',
+    access: 'anyone',
+    body: json(resetPasswordSchema),
+    responses: { 400: 'The new password is refused (the reason is in `error`).', 410: 'The link has expired or was already used.', 429: '30 tries per 15 minutes per address.' },
+  },
   {
     method: 'get',
     path: '/api/auth/google/start',
@@ -307,6 +329,16 @@ export const ROUTES: RouteDoc[] = [
   // Moderation
   { method: 'get', path: '/api/admin/reports', tag: 'Moderation', summary: 'Open reports, most reported first', access: 'admin' },
   { method: 'post', path: '/api/admin/status', tag: 'Moderation', summary: 'Keep, flag or hide a deck or card', access: 'admin', body: json(statusSchema) },
+  {
+    method: 'post',
+    path: '/api/admin/reset-links',
+    tag: 'Moderation',
+    summary: 'Make a one-time link for someone who forgot their password',
+    description: `The link works once, within ${RESET_LINK_HOURS} hours; making another retires the older one. Returns \`path\` (/reset-password#secret) and, when PUBLIC_URL is set, the full \`url\`. Hand it over yourself. Only the secret's SHA-256 is stored.`,
+    access: 'admin',
+    body: json(resetLinkSchema),
+    responses: { 400: 'The account signs in with Google.', 404: 'No account has that username.', 429: '30 links per hour per admin.' },
+  },
 ];
 
 const ACCESS_TEXT: Record<Access, string> = {

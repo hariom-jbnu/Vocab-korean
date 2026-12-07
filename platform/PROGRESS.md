@@ -37,8 +37,33 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 15 | Learner data rights: download all my data, delete my account; queued answers stay with their account on shared devices | done |
 | 16 | Account security: password rules (NIST), change password, signed-in devices, change name | done |
 | 17 | First load on phones: code splitting, build-time brotli, settings in the page, deck preload, size budget in CI | done |
+| 18 | Forgotten passwords: admin-made one-time reset links (Admin page and command line), labelled sign-in form | done |
 
 ## Log
+
+### Cycle 18: a way back in after a forgotten password (done)
+
+**Audit**
+- A learner who forgot their password could not get back in, and an admin could not help without editing the database. There is no mail server in a local install and most accounts have no email.
+- The sign-in form had placeholders instead of labels, and its two "Sign in" buttons (the tab and the submit) looked the same to screen readers.
+
+**Research** (RESEARCH.md §13): emailed links, security questions, recovery codes and admin help compared; OWASP Forgot Password Cheat Sheet.
+
+**Changed**
+- New table `password_resets` (migration `0005`): hash of the secret, account, who made it, expiry, when used.
+- `services/recovery.ts`: make a link (24 hours, single use, a newer one retires older ones), check it, set the new password with it. Setting it, marking the link used and ending every session of the account happen in one transaction; nobody is signed in by it. One answer (410) for every unusable link.
+- API: `POST /api/admin/reset-links` (admins, `no-store`), `POST /api/auth/reset/check`, `POST /api/auth/reset`; in the OpenAPI document.
+- Admin page: **Help someone sign in** makes the link and copies it. `npm run admin -- reset-link <username>` does the same on the server.
+- `/reset-password#secret` page: reads the secret, removes it from the address bar, greets the account, asks for the new password (same rules as sign-up), then opens sign-in with the username filled in.
+- Sign-in: visible labels, "Forgot your password?" explains what to do, the mode switch is a pressed/unpressed toggle.
+- The data download lists past reset links (times only); housekeeping deletes spent links after 30 days.
+- Fixed a race from cycle 17 seen in one browser-test run: while a stale page file triggers a reload, the page now keeps its loading note instead of throwing; offline, it no longer reloads into the browser's "no internet" screen.
+
+**Verified**
+- 9 new server tests: the whole flow and sessions ending, one answer for bad, used and expired links, hash-only storage, newer link retires older, weak password refused with the link still usable, two simultaneous uses (one wins), admins only and `no-store`, address from `PUBLIC_URL`, command line, data download and housekeeping.
+- 2 new browser tests (with accessibility checks): admin makes the link, learner sets a new password and signs in, the other device is signed out, the link is spent; the sign-in page's help.
+- Totals: 247 unit tests and 31 browser tests pass; first-load JavaScript 82 KB of the 95 KB budget.
+
 
 ### Cycle 17: a faster first visit on phones (done)
 

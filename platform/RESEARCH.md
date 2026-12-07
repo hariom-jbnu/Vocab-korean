@@ -120,6 +120,16 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 - **Result** (same method): scripts 86 KB transferred on home (was 145), home LCP 1.28–1.34 s (was 1.74), deck LCP 1.12–1.16 s (was 1.47), practice LCP 1.0 s (was 1.25).
 - **Budget**: `npm run size` (in CI) fails when first-load JavaScript passes 95 KB brotli, CSS 10 KB, or any single page file 25 KB, so growth is a decision, not an accident.
 
+## 13. Forgotten passwords without email (cycle 18)
+
+- **The gap**: a learner who forgot their password had no way back in, and an admin could not help short of editing the database. A local-first install has no mail server and most accounts have no email address, so the usual emailed link does not fit.
+- **Options weighed**: (a) email reset links: needs SMTP, verified addresses and bounce handling; left for an email adapter later. (b) Security questions: NIST SP 800-63B forbids knowledge-based prompts ("first pet"). (c) Recovery codes shown at sign-up: learners (often young, on shared tablets) lose them, and they add a step to every sign-up. (d) An admin helps: what self-hosted apps do (Nextcloud `occ user:resetpassword`, Gitea `admin user change-password`, Mastodon `tootctl accounts modify --reset-password`). Those set the password for the user, so the admin knows it; we instead let the admin make a one-time link and the learner chooses the password.
+- **Following the [OWASP Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)**: the secret is 32 random bytes from the CSPRNG, stored only as SHA-256 (a database leak gives no working link), tied to one account, single use, 24 hours (the admin hands it over by hand, so minutes would be too short), and a newer link retires older ones. Using it ends every session of the account and signs nobody in (the learner signs in as usual). Unknown, used and expired links all get the same 410 answer. Rate limits: 30 checks or uses per 15 minutes per address, 30 links per hour per admin. The address is built from `PUBLIC_URL`, never from the request's Host header (the cheat sheet's host-header poisoning warning); without it the admin's browser adds its own address.
+- **Secret after `#`**: browsers never send the fragment to the server, so the secret is not in access logs, proxies or `Referer` headers (the Fetch standard strips fragments from referrers), and the page removes it from the address bar as soon as it has read it. The page then posts it in a JSON body to check and use it.
+- **One transaction**: marking the link used (only while unused and unexpired), setting the password hash and deleting the account's sessions happen together; a test sends two uses at once and exactly one wins.
+- **Audit and privacy**: the log records who made a link for which account id (never the secret); the data download lists when links were made, expired and were used, not who made them or the secret; used and expired links are deleted after 30 days.
+- **Command line**: `npm run admin -- reset-link <username>` (or `node dist/server/admin.js` in Docker), so a lone admin who forgot their own password can get back in from the server.
+
 ## Decisions log
 
 | Date | Decision | Why |
@@ -172,3 +182,5 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-07 | Brotli copies at build time, served by serveStatic `precompressed` | Best compression without per-request CPU; no new dependency |
 | 2026-12-07 | Settings in the page and a deck preload, instead of server rendering | Removes the two waits that mattered (config, deck) without a second rendering path |
 | 2026-12-07 | Performance budget in CI (95 KB first-load JS, brotli) | Keeps phones fast as features land; raising it is a visible change |
+| 2026-12-07 | Forgotten passwords: admin-made one-time links, not email or security questions | Works in a local install with no mail server; the learner, not the admin, chooses the password; NIST rules out security questions |
+| 2026-12-07 | Reset secret after `#`, hashed at rest, single use in one transaction, 24 hours | Never in logs or referrers; a database leak gives no working link; two simultaneous uses cannot both succeed |

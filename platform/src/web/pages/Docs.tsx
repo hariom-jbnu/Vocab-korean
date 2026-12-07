@@ -328,6 +328,11 @@ export function DocsPage() {
             out one you do not recognise, or all others at once. Changing the password signs out every other device.
           </li>
           <li>
+            <b>Forgot your password?</b> There is no email here, so ask the person who runs the site. An admin opens the Admin page, types your username under <b>Help someone sign in</b> and gives you
+            the link it makes. The link works once, within 24 hours; it asks for a new password (same rules as above), signs out every device on your account, and then you sign in as usual. A newer
+            link stops older ones working. On the server, <code>npm run admin -- reset-link &lt;username&gt;</code> makes the same link, so the only admin can get back in too.
+          </li>
+          <li>
             <b>Google:</b> locally this opens a pretend Google page where you type any name and email. The real Google sign-in plugs into the same place (see below).
           </li>
         </ul>
@@ -339,8 +344,8 @@ export function DocsPage() {
         <ul>
           <li>
             <b>Download my data</b> gives one JSON file with everything the site stores about you: your account, settings, your creator page, every deck and word you made, how well you know each word
-            in each skill, every answer you gave (with time and result), paused words, reports you filed, and your uploads (as links). Passwords and sign-in tokens are never in it. Ten downloads an
-            hour.
+            in each skill, every answer you gave (with time and result), paused words, reports you filed, your uploads (as links), your signed-in devices and when password reset links were made for
+            you. Passwords, sign-in tokens and reset links themselves are never in it. Ten downloads an hour.
           </li>
           <li>
             <b>Delete my account</b> asks you to type your username (or your name, for a Google account; guests type <code>delete</code>) and, if you have one, your password. It removes your account,
@@ -379,8 +384,8 @@ export function DocsPage() {
           </thead>
           <tbody>
             <tr>
-              <td>users, sessions</td>
-              <td>Guests and members, password hashes, session token hashes</td>
+              <td>users, sessions, password_resets</td>
+              <td>Guests and members, password hashes, session token hashes, reset link hashes (kept 30 days after use or expiry)</td>
             </tr>
             <tr>
               <td>creators</td>
@@ -434,6 +439,12 @@ docker compose down                   stop; the data volume is kept`}</code>
         <pre>
           <code>{`docker compose exec app node dist/server/admin.js promote <your username>
 docker compose exec app node dist/server/admin.js list`}</code>
+        </pre>
+        <p>
+          Someone forgot their password? Make them a one-time link (set <code>PUBLIC_URL</code> so it prints the full address):
+        </p>
+        <pre>
+          <code>{`docker compose exec app node dist/server/admin.js reset-link <their username>`}</code>
         </pre>
         <p>Backups can be taken while the site runs. Copy them off the server too, so a lost disk does not take the backups with it:</p>
         <pre>

@@ -20,8 +20,9 @@ import { SKILL_MODES, type SkillMode, type User } from '../../core/types';
 import type { Container } from '../container';
 import { AccountError } from '../services/account';
 import { AuthError } from '../services/auth';
+import { RecoveryError } from '../services/recovery';
 import { DeckError, parseOrThrow } from '../services/decks';
-import { cardMediaSchema, cardTextSchema, credentialsSchema, passwordChangeSchema, renameSchema, reportSchema, statusSchema } from './schemas';
+import { cardMediaSchema, cardTextSchema, credentialsSchema, passwordChangeSchema, renameSchema, reportSchema, resetCheckSchema, resetLinkSchema, resetPasswordSchema, statusSchema } from './schemas';
 import { buildOpenApi } from './openapi';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../ports';
@@ -176,7 +177,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
 
   app.onError((err, ctx) => {
     if (err instanceof HTTPException) return ctx.json({ error: err.message }, err.status);
-    if (err instanceof DeckError || err instanceof AuthError || err instanceof ModerationError || err instanceof AccountError) {
+    if (err instanceof DeckError || err instanceof AuthError || err instanceof ModerationError || err instanceof AccountError || err instanceof RecoveryError) {
       if ((err instanceof DeckError || err instanceof AccountError) && err.retryAfterMs) ctx.header('Retry-After', String(Math.ceil(err.retryAfterMs / 1000)));
       return ctx.json({ error: err.message }, err.status);
     }
@@ -320,6 +321,29 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const s = await c.auth.login(body, ctx.get('user')?.id);
     await setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
+  });
+
+  /*
+   * Forgotten passwords: an admin makes a one-time link and hands it over.
+   * The link's page asks whose it is, then sets the new password. Nobody is
+   * signed in by it, and every session of the account ends.
+   */
+  app.post('/api/auth/reset/check', async (ctx) => {
+    const limit = await c.limiter.hit(`reset:${clientKey(ctx)}`, 30, 15 * 60 * 1000);
+    if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
+    const body = parseOrThrow(resetCheckSchema, await ctx.req.json().catch(() => ({})));
+    return ctx.json(await c.recovery.check(body.token));
+  });
+
+  app.post('/api/auth/reset', async (ctx) => {
+    const limit = await c.limiter.hit(`reset:${clientKey(ctx)}`, 30, 15 * 60 * 1000);
+    if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
+    const body = parseOrThrow(resetPasswordSchema, await ctx.req.json().catch(() => ({})));
+    const done = await c.recovery.redeem(body.token, body.password);
+    // If this browser was signed in to that account, its session has just ended too.
+    const token = getCookie(ctx, SESSION_COOKIE);
+    if (token && ctx.get('user')?.username === done.username) deleteCookie(ctx, SESSION_COOKIE, { path: '/' });
+    return ctx.json(done);
   });
 
   app.post('/api/auth/logout', async (ctx) => {
@@ -516,6 +540,17 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const body = parseOrThrow(statusSchema, await ctx.req.json().catch(() => ({})));
     await c.moderation.setStatus(body.targetType, body.targetId, body.status);
     return ctx.json({ ok: true });
+  });
+
+  /** A one-time link for someone who forgot their password. The response holds a secret, so nothing may keep it. */
+  app.post('/api/admin/reset-links', async (ctx) => {
+    const by = admin(ctx);
+    const limit = await c.limiter.hit(`reset-link:${by.id}`, 30, 60 * 60 * 1000);
+    if (!limit.ok) throw new HTTPException(429, { message: 'That is a lot of reset links. Wait a while.' });
+    const body = parseOrThrow(resetLinkSchema, await ctx.req.json().catch(() => ({})));
+    const link = await c.recovery.makeLink(by.id, body.username);
+    ctx.header('Cache-Control', 'no-store');
+    return ctx.json(link);
   });
 
   app.all('/api/*', (ctx) => ctx.json({ error: 'Not found.' }, 404));

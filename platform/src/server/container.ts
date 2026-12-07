@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { openDatabase } from './adapters/sqlite/db';
 import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteSettingsStore, sqliteUserStore } from './adapters/sqlite/stores';
 import { sqliteAccountStore } from './adapters/sqlite/accounts';
+import { sqliteResetLinkStore } from './adapters/sqlite/resets';
 import { localMediaStore, mockGoogleProvider } from './adapters/local';
 import { checkedMediaStore } from './media/files';
 import { createAccountService } from './services/account';
@@ -19,6 +20,7 @@ import { createDeckService } from './services/decks';
 import { createImportService } from './services/imports';
 import { createModerationService } from './services/moderation';
 import { createProgressService } from './services/progress';
+import { createRecoveryService } from './services/recovery';
 import { createHousekeeping } from './services/housekeeping';
 import { createBackupService } from './services/backup';
 import { createDashboardService } from './services/dashboard';
@@ -29,6 +31,8 @@ export interface ContainerOptions {
   dbFile: string;
   mediaDir: string;
   baseDomain?: string;
+  /** The site's public address; password reset links are built from it. */
+  publicUrl?: string;
   google?: GoogleProvider;
   /** Where backups go. Default: <mediaDir>/../backups. */
   backupDir?: string;
@@ -69,6 +73,7 @@ export function createContainer(opts: ContainerOptions) {
     google,
     baseDomain: opts.baseDomain ?? 'localhost',
     auth: createAuthService(stores.users, stores.creators),
+    recovery: createRecoveryService({ users: stores.users, links: sqliteResetLinkStore(db), log, publicUrl: opts.publicUrl }),
     account: createAccountService({ accounts: sqliteAccountStore(db, sqlite), users: stores.users, media, limiter, log }),
     decks: createDeckService({ decks: stores.decks, creators: stores.creators, limiter, media }),
     imports: createImportService({ limiter, media, quotaBytes: opts.mediaQuotaBytes ?? DEFAULT_MEDIA_QUOTA_MB * 1024 * 1024 }),

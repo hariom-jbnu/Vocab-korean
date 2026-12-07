@@ -37,3 +37,11 @@ export const passwordChangeSchema = z.object({
 });
 
 export const renameSchema = z.object({ displayName: z.string().max(200).describe('1 to 60 characters, shown on decks and the creator page header.') });
+
+export const resetLinkSchema = z.object({ username: z.string().max(64).describe('The account that forgot its password.') });
+
+export const resetCheckSchema = z.object({ token: z.string().max(200).describe('The secret after # in the reset link.') });
+
+export const resetPasswordSchema = resetCheckSchema.extend({
+  password: z.string().max(200).describe('The new password: the same rules as at sign-up.'),
+});

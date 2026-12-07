@@ -7,7 +7,21 @@ import { answerOutbox } from './outbox';
 import { HomePage } from './pages/Home';
 import { DeckPage } from './pages/Deck';
 import { CreatorPage } from './pages/Creator';
-import { AccountPage, AdminPage, ApiReferencePage, DashboardPage, DocsPage, EditDeckPage, LoginPage, NewDeckPage, PageErrorBoundary, PageFallback, PracticePage, StudioPage } from './pages/lazy';
+import {
+  AccountPage,
+  AdminPage,
+  ApiReferencePage,
+  DashboardPage,
+  DocsPage,
+  EditDeckPage,
+  LoginPage,
+  NewDeckPage,
+  PageErrorBoundary,
+  PageFallback,
+  PracticePage,
+  ResetPasswordPage,
+  StudioPage,
+} from './pages/lazy';
 import { OfflineBanners } from './offline/Banners';
 
 export function App() {
@@ -30,6 +44,7 @@ export function App() {
               <Route path="/me" element={<DashboardPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/studio" element={<StudioPage />} />
               <Route path="/studio/new" element={<NewDeckPage />} />
               <Route path="/studio/decks/:id" element={<EditDeckPage />} />

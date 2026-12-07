@@ -81,6 +81,33 @@ export interface UserStore {
   mergeUser(fromUserId: string, intoUserId: string): Promise<void>;
 }
 
+/** A one-time link to set a new password. Only the hash of its secret is stored. */
+export interface StoredResetLink {
+  tokenHash: string;
+  userId: string;
+  /** The admin account that made it, or "command-line". */
+  createdBy: string;
+  createdAt: string;
+  expiresAt: Date;
+  usedAt: string | null;
+}
+
+export interface ResetLinkStore {
+  /** Store a new link. The account's older unused links stop working. */
+  create(link: Omit<StoredResetLink, 'createdAt' | 'usedAt'>): Promise<void>;
+  get(tokenHash: string): Promise<StoredResetLink | null>;
+  /**
+   * In one transaction: mark the link used (only while it is unused and has not
+   * expired at `now`), set the account's password hash, and end every session
+   * of the account. Null when the link cannot be used.
+   */
+  redeem(tokenHash: string, passwordHash: string, now: Date): Promise<{ userId: string; sessionsEnded: number } | null>;
+  /** An account's links, newest first. */
+  listOf(userId: string): Promise<StoredResetLink[]>;
+  /** Delete links that expired or were used before `before`. Returns how many. */
+  prune(before: Date): Promise<number>;
+}
+
 export interface Attempt {
   userId: string;
   deckId: string;
@@ -205,6 +232,8 @@ export interface AccountExport {
   media: Array<{ id: string; mime: string; size: number; url: string; createdAt: string }>;
   /** Signed-in browsers: the device label and dates only. */
   sessions: Array<{ device?: string; createdAt: string; expiresAt: string }>;
+  /** Password reset links made for this account (never the links themselves). */
+  passwordResets: Array<{ createdAt: string; expiresAt: string; usedAt?: string }>;
 }
 
 export interface AccountStore {
@@ -231,6 +260,8 @@ export interface MaintenanceStore {
   pruneExpiredSessions(now: Date): Promise<number>;
   /** Delete rate-limit rows older than `before`. Returns how many. */
   pruneRateEvents(before: Date): Promise<number>;
+  /** Delete password reset links that expired or were used before `before`. Returns how many. */
+  pruneResetLinks(before: Date): Promise<number>;
   /** Fold the write-ahead log back into the main file (keeps the WAL small). */
   checkpoint(): Promise<void>;
   /** Write a consistent copy of the database to `destFile` while the app keeps running. */

@@ -14,6 +14,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Db, Sqlite } from './db';
 import * as t from './schema';
+import { sqliteResetLinkStore } from './resets';
 
 const now = () => new Date().toISOString();
 const orUndef = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
@@ -604,6 +605,9 @@ export function sqliteMaintenance(db: Db, sqlite: Sqlite): MaintenanceStore {
     },
     async pruneRateEvents(before) {
       return db.delete(t.rateEvents).where(lt(t.rateEvents.at, before.getTime())).run().changes;
+    },
+    async pruneResetLinks(before) {
+      return sqliteResetLinkStore(db).prune(before);
     },
     async checkpoint() {
       sqlite.pragma('wal_checkpoint(TRUNCATE)');

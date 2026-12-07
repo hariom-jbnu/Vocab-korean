@@ -89,6 +89,13 @@ export function sqliteAccountStore(db: Db, sqlite: Sqlite): AccountStore {
           .orderBy(asc(t.sessions.createdAt))
           .all()
           .map((r) => ({ device: orUndef(r.device), createdAt: r.createdAt, expiresAt: new Date(r.expiresAt).toISOString() })),
+        passwordResets: db
+          .select()
+          .from(t.passwordResets)
+          .where(eq(t.passwordResets.userId, userId))
+          .orderBy(asc(t.passwordResets.createdAt))
+          .all()
+          .map((r) => ({ createdAt: r.createdAt, expiresAt: new Date(r.expiresAt).toISOString(), usedAt: orUndef(r.usedAt) })),
       };
     },
 

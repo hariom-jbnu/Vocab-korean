@@ -53,6 +53,17 @@ export type { DashboardDeck } from '../core/dashboard';
 /** The browser's offset from UTC in minutes (India: -330), so days end at the learner's own 4 a.m. */
 export const tzOffset = () => new Date().getTimezoneOffset();
 
+/** A one-time link an admin hands to someone who forgot their password. */
+export interface ResetLink {
+  username: string;
+  displayName: string;
+  /** /reset-password#secret */
+  path: string;
+  /** Full address, when the server knows its public address. */
+  url?: string;
+  expiresAt: string;
+}
+
 export const api = {
   dashboard: () => call<DashboardData>('GET', `/api/me/dashboard?tz=${tzOffset()}`),
   updateSettings: (b: { dailyGoal?: number }) => call<{ settings: { dailyGoal: number } }>('PATCH', '/api/me/settings', b),
@@ -71,6 +82,9 @@ export const api = {
   sessions: () => call<{ sessions: DeviceSession[] }>('GET', '/api/me/sessions'),
   endSession: (id: string) => call<{ ok: true }>('DELETE', `/api/me/sessions/${encodeURIComponent(id)}`),
   endOtherSessions: () => call<{ ended: number }>('DELETE', '/api/me/sessions'),
+  /** Forgotten password: whose reset link this is, then set the new password with it. */
+  checkResetLink: (token: string) => call<{ username: string; displayName: string; expiresAt: string }>('POST', '/api/auth/reset/check', { token }),
+  resetPassword: (b: { token: string; password: string }) => call<{ username: string; sessionsEnded: number }>('POST', '/api/auth/reset', b),
 
   deckByCode: (code: string) => call<PracticeDeck>('GET', `/api/decks/code/${encodeURIComponent(code)}`),
   creatorPage: (slug: string) => call<CreatorPageData>('GET', `/api/creators/${encodeURIComponent(slug)}`),
@@ -104,6 +118,7 @@ export const api = {
 
   reports: () => call<{ reports: QueueItem[] }>('GET', '/api/admin/reports'),
   setStatus: (b: { targetType: 'deck' | 'card'; targetId: string; status: ModerationStatus }) => call<{ ok: true }>('POST', '/api/admin/status', b),
+  makeResetLink: (username: string) => call<ResetLink>('POST', '/api/admin/reset-links', { username }),
 };
 
 export const mediaUrl = (id?: string) => (id ? `/media/${id}` : undefined);

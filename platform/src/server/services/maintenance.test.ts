@@ -39,10 +39,10 @@ describe('housekeeping', () => {
     await longAgo.hit('login:x', 10, 1000);
     await c.limiter.hit('login:y', 10, 1000);
 
-    expect(await c.housekeeping.run()).toEqual({ sessions: 1, rateEvents: 1, media: 0 });
+    expect(await c.housekeeping.run()).toEqual({ sessions: 1, rateEvents: 1, resetLinks: 0, media: 0 });
     expect(await c.stores.users.getSession('live')).not.toBeNull();
     expect(await c.stores.users.getSession('old')).toBeNull();
-    expect(await c.housekeeping.run()).toEqual({ sessions: 0, rateEvents: 0, media: 0 });
+    expect(await c.housekeeping.run()).toEqual({ sessions: 0, rateEvents: 0, resetLinks: 0, media: 0 });
   });
 
   it('removes uploads nothing uses after a day, and keeps every used one', async () => {
