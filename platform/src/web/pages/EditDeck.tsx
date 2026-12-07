@@ -9,7 +9,7 @@ import { BrandBar, brandStyle, Choice, ErrorNote, Spinner, StatusBadge, Toggle }
 import { mergeBranding } from '../../core/branding';
 import { RomanizeButton } from '../components/RomanizeButton';
 import { romanizable } from '../korean';
-import { AudioImportNote } from '../components/AudioImportNote';
+import { MediaImportNote } from '../components/MediaImportNote';
 
 type Tab = 'share' | 'rules' | 'cards' | 'branding' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
@@ -54,7 +54,7 @@ export function EditDeckPage() {
       {params.get('created') && (
         <div className="rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900" role="status">
           Your deck is ready. Share the code below with your students.
-          <AudioImportNote params={params} />
+          <MediaImportNote params={params} />
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
@@ -362,6 +362,9 @@ function CardsTab({ deck, cards, onSaved }: { deck: Deck; cards: Card[]; onSaved
   const [text, setText] = useState(() => formatCardText(cards));
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** `${cardId}:${kind}` while a file is being prepared and sent. */
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const parsed = parseCardText(text);
 
   async function save() {
@@ -376,14 +379,27 @@ function CardsTab({ deck, cards, onSaved }: { deck: Deck; cards: Card[]; onSaved
     }
   }
 
-  async function upload(card: Card, file: File | undefined) {
+  async function upload(card: Card, kind: 'audio' | 'image', file: File | undefined) {
     if (!file) return;
-    setError(null);
+    setMediaError(null);
+    setUploading(`${card.id}:${kind}`);
     try {
-      const m = await api.upload(file);
-      onSaved((await api.setCardAudio(deck.id, card.id, m.id)).cards);
+      const body = kind === 'image' ? await (await import('../pictures')).preparePicture(file) : file;
+      const m = await api.upload(body);
+      onSaved((await api.setCardMedia(deck.id, card.id, kind, m.id)).cards);
     } catch (e) {
-      setError((e as Error).message);
+      setMediaError((e as Error).message);
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  async function remove(card: Card, kind: 'audio' | 'image') {
+    setMediaError(null);
+    try {
+      onSaved((await api.setCardMedia(deck.id, card.id, kind, null)).cards);
+    } catch (e) {
+      setMediaError((e as Error).message);
     }
   }
 
@@ -423,24 +439,53 @@ function CardsTab({ deck, cards, onSaved }: { deck: Deck; cards: Card[]; onSaved
         </div>
       </div>
       <details className="card">
-        <summary className="cursor-pointer font-semibold">Recorded audio (optional)</summary>
-        <p className="mt-2 text-sm text-slate-600">Upload your own voice for a word (mp3, m4a, ogg, webm or wav, up to 5 MB). Without it, the learner's device voice reads the word.</p>
+        <summary className="cursor-pointer font-semibold">Audio and pictures (optional)</summary>
+        <p className="mt-2 text-sm text-slate-600">
+          Record your own voice for a word (MP3, M4A, OGG, WebM or WAV, up to 5 MB); without it, the learner's device voice reads the word. A picture (PNG, JPEG, WebP or GIF) shows next to the
+          meaning. Photos are made smaller in your browser, and their location and camera details are removed.
+        </p>
+        <ErrorNote error={mediaError} />
         <ul className="mt-3 divide-y divide-slate-100">
           {cards.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-3 py-2">
+            <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
               <b className="w-32 truncate" lang={deck.targetLang}>
                 {c.term}
               </b>
-              {c.audioMediaId ? (
-                <>
-                  <audio controls src={mediaUrl(c.audioMediaId)} className="h-8" />
-                  <button className="text-sm text-red-700 underline" onClick={async () => onSaved((await api.setCardAudio(deck.id, c.id, null)).cards)}>
-                    Remove
-                  </button>
-                </>
-              ) : (
-                <input type="file" accept="audio/*" className="text-sm" onChange={(e) => upload(c, e.target.files?.[0])} />
-              )}
+              <div className="flex min-w-0 items-center gap-2">
+                {c.audioMediaId ? (
+                  <>
+                    <audio controls src={mediaUrl(c.audioMediaId)} className="h-8 max-w-56" aria-label={`Recording of ${c.term}`} />
+                    <button className="text-sm text-red-700 underline" onClick={() => remove(c, 'audio')}>
+                      Remove recording
+                    </button>
+                  </>
+                ) : (
+                  <label className="text-sm">
+                    <span className="sr-only">Recording for {c.term}</span>
+                    <input type="file" accept="audio/*" className="text-sm" disabled={uploading !== null} onChange={(e) => upload(c, 'audio', e.target.files?.[0])} />
+                  </label>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {c.imageMediaId ? (
+                  <>
+                    <img src={mediaUrl(c.imageMediaId)} alt={`Picture for ${c.term}`} className="h-12 w-16 rounded-lg bg-slate-50 object-contain" />
+                    <button className="text-sm text-red-700 underline" onClick={() => remove(c, 'image')}>
+                      Remove picture
+                    </button>
+                  </>
+                ) : (
+                  <label className="text-sm">
+                    <span className="sr-only">Picture for {c.term}</span>
+                    <input type="file" accept="image/*" className="text-sm" disabled={uploading !== null} onChange={(e) => upload(c, 'image', e.target.files?.[0])} />
+                  </label>
+                )}
+                {uploading?.startsWith(`${c.id}:`) && (
+                  <span className="text-sm text-slate-500" role="status">
+                    Uploading…
+                  </span>
+                )}
+              </div>
             </li>
           ))}
         </ul>

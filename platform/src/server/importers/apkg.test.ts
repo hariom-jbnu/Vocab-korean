@@ -9,8 +9,10 @@ import { AnkiImportError, extractCollection, readAnkiPackage, readMediaIndex } f
 import { decodeMediaEntries, decodePackageVersion, encodeMediaEntries, ProtobufError, readFields } from './protobuf';
 import { legacyCollection, modernCollection, modernPackage, TINY_MP3, TINY_OGG } from './testing';
 import { guessMapping, mappingProblem, tableToCards } from '../../core/importers/table';
+import { imageRefs } from '../../core/importers/html';
 import { createContainer, type Container } from '../container';
 import { createApp } from '../http/app';
+import { pngWithMetadata } from '../media/testing';
 
 describe('Anki packages', () => {
   it('reads a schema-11 package: field order, HTML, tags and the deck name', () => {
@@ -28,7 +30,7 @@ describe('Anki packages', () => {
       ['먹다', 'to eat; to consume', '', 'korean::verbs'],
       ['물', 'water', '', ''],
     ]);
-    expect(vocab.notes?.join(' ')).toMatch(/1 note has audio, which comes along with the words. Pictures are not imported./);
+    expect(vocab.notes?.join(' ')).toMatch(/1 note with audio: the files come along with the words./);
     // The audio reference is kept per field, and the media index says where the file is.
     expect(vocab.sounds).toEqual([
       ['', '', 'meokda.mp3', ''],
@@ -78,22 +80,36 @@ describe('Anki packages', () => {
 });
 
 describe('Anki audio', () => {
-  it('reads the zstd + protobuf media list of new packages, and only keeps audio the notes use', () => {
+  it('reads the zstd + protobuf media list of new packages, and only keeps audio and pictures the notes use', () => {
     const apkg = modernPackage(
       [
         ['학교 [sound:hakgyo.mp3]', 'school', 'hakgyo'],
         ['친구', 'friend <img src="friends.jpg">', 'chingu'],
-        ['물', 'water [sound:missing.mp3]', 'mul'],
+        ['물', 'water [sound:missing.mp3] <img src="https://example.com/x.png">', 'mul'],
       ],
       { 'friends.jpg': new Uint8Array([1]), 'hakgyo.mp3': TINY_MP3, 'unused.mp3': TINY_MP3 },
     );
     const r = readAnkiPackage(apkg);
-    expect(r.media).toEqual({ files: { 'hakgyo.mp3': '1' }, compressed: true });
+    expect(r.media).toEqual({ files: { 'hakgyo.mp3': '1', 'friends.jpg': '0' }, compressed: true });
     const t = r.tables[0];
     expect(t.rows[0][0]).toBe('학교');
+    expect(t.rows[1][1]).toBe('friend');
     expect(t.sounds?.map((row) => row[0])).toEqual(['hakgyo.mp3', '', '']);
+    expect(t.pictures?.map((row) => row[1])).toEqual(['', 'friends.jpg', '']);
+    expect(t.notes?.join(' ')).toMatch(/1 note with audio and 1 note with a picture: the files come along/);
     const cards = tableToCards(t, guessMapping(t)).cards;
     expect(cards.map((c) => c.audioFile)).toEqual(['hakgyo.mp3', undefined, undefined]);
+    expect(cards.map((c) => c.imageFile)).toEqual([undefined, 'friends.jpg', undefined]);
+  });
+
+  it('finds pictures however the src is written', () => {
+    expect(imageRefs(`<img src="a b.jpg"><IMG alt=x SRC='c&amp;d.png'><img src=e.gif><img src="%ED%95%99.png"><img src="data:image/png;base64,xx">`)).toEqual([
+      'a b.jpg',
+      'c&d.png',
+      'e.gif',
+      '%ED%95%99.png',
+      '학.png',
+    ]);
   });
 
   it('reads the small zip the website sends (collection, meta and media list, no media files)', () => {
@@ -143,12 +159,12 @@ describe('Packages exported by Anki itself', () => {
   it.each([
     ['anki-modern', true],
     ['anki-legacy', false],
-  ] as const)('%s: reads the words, the deck name and the audio the notes use', (name, compressed) => {
+  ] as const)('%s: reads the words, the deck name and the audio and pictures the notes use', (name, compressed) => {
     // The new format has a WAL header and `COLLATE unicase` columns, which plain SQLite cannot open or scan.
     const r = readAnkiPackage(realPackage(name));
     expect(r.deckName).toBe('Audio test');
     expect(r.media?.compressed).toBe(compressed);
-    expect(Object.keys(r.media!.files).sort()).toEqual(['친구.wav', '학교.wav']); // not unused.wav
+    expect(Object.keys(r.media!.files).sort()).toEqual(['물.png', '친구.wav', '학교.wav']); // not unused.wav
     const t = r.tables[0];
     expect(t.columns).toEqual(['Front', 'Back', 'Tags']);
     expect(t.rows).toEqual([
@@ -157,6 +173,9 @@ describe('Packages exported by Anki itself', () => {
       ['물', 'water', ''],
     ]);
     expect(t.sounds?.map((row) => row[0])).toEqual(['학교.wav', '친구.wav', '']);
+    expect(t.pictures?.map((row) => row[1])).toEqual(['', '', '물.png']);
+    const cards = tableToCards(t, guessMapping(t)).cards;
+    expect(cards[2]).toMatchObject({ term: '물', meaning: 'water', imageFile: '물.png' });
   });
 });
 
@@ -200,16 +219,16 @@ describe('HTTP: import and export', () => {
     expect(((await bad.json()) as { error: string }).error).toMatch(/not an Anki deck/);
   });
 
-  async function postAudio(cookie: string | null, files: Record<string, Uint8Array>) {
+  async function postMedia(cookie: string | null, files: Record<string, Uint8Array>) {
     const headers: Record<string, string> = { 'Content-Type': 'application/zip' };
     if (cookie) headers.Cookie = cookie;
-    return app.request('/api/studio/import/audio', { method: 'POST', headers, body: zipSync(files) });
+    return app.request('/api/studio/import/media', { method: 'POST', headers, body: zipSync(files) });
   }
 
   it('stores imported audio by its bytes, then puts it on new cards of the same owner only', async () => {
-    expect((await postAudio(null, { 'a.mp3': TINY_MP3 })).status).toBe(401);
+    expect((await postMedia(null, { 'a.mp3': TINY_MP3 })).status).toBe(401);
     const cookie = await member('priya');
-    const res = await postAudio(cookie, {
+    const res = await postMedia(cookie, {
       'meokda.mp3': TINY_MP3,
       // New Anki packages compress each file with zstd; the server unpacks it.
       '학교.ogg': zstdCompressSync(TINY_OGG),
@@ -221,7 +240,7 @@ describe('HTTP: import and export', () => {
     expect(Object.keys(body.stored).sort()).toEqual(['meokda.mp3', '학교.ogg']);
     expect(body.skipped).toEqual([
       { name: 'fake.mp3', reason: 'not a known audio format' },
-      { name: 'notes.txt', reason: 'not an audio file' },
+      { name: 'notes.txt', reason: 'not audio or a picture' },
     ]);
     expect(body.usage.bytes).toBe(TINY_MP3.length + TINY_OGG.length);
     const ogg = await app.request(`/media/${body.stored['학교.ogg']}`);
@@ -259,12 +278,63 @@ describe('HTTP: import and export', () => {
     const { media, tables } = (await preview.json()) as { media: { files: Record<string, string> }; tables: { sounds: string[][] }[] };
     expect(tables[0].sounds.map((r) => r[0])).toEqual(['학교.wav', '친구.wav', '']);
     // Step 2: it sends the files the cards use, still zstd-packed as Anki left them.
-    const res = await postAudio(cookie, Object.fromEntries(Object.entries(media.files).map(([name, entry]) => [name, parts[entry]])));
+    const res = await postMedia(cookie, Object.fromEntries(Object.entries(media.files).map(([name, entry]) => [name, parts[entry]])));
     const body = (await res.json()) as { stored: Record<string, string>; skipped: unknown[] };
     expect(body.skipped).toEqual([]);
     const wav = await app.request(`/media/${body.stored['학교.wav']}`);
     expect(wav.headers.get('content-type')).toBe('audio/wav');
     expect(new Uint8Array(await wav.arrayBuffer())).toEqual(new Uint8Array(zstdDecompressSync(parts[media.files['학교.wav']])));
+    // The picture is stored as PNG, minus the text chunk Anki's file carried.
+    const png = await app.request(`/media/${body.stored['물.png']}`);
+    expect(png.headers.get('content-type')).toBe('image/png');
+    const original = zstdDecompressSync(parts[media.files['물.png']]);
+    expect(original.includes('made for a test')).toBe(true);
+    expect(Buffer.from(await png.arrayBuffer()).includes('made for a test')).toBe(false);
+  });
+
+  it('skips a file whose bytes do not match its name, and pictures over 2 MB', async () => {
+    const cookie = await member('priya');
+    const res = await postMedia(cookie, { 'photo.jpg': TINY_MP3, 'voice.mp3': pngWithMetadata(), 'ok.png': pngWithMetadata(), 'huge.png': new Uint8Array(2_100_000) });
+    const body = (await res.json()) as { stored: Record<string, string>; skipped: { name: string; reason: string }[] };
+    expect(Object.keys(body.stored)).toEqual(['ok.png']);
+    expect(body.skipped).toEqual([
+      { name: 'huge.png', reason: 'larger than 2 MB' },
+      { name: 'photo.jpg', reason: 'not a PNG, JPEG, WebP or GIF picture' },
+      { name: 'voice.mp3', reason: 'not a known audio format' },
+    ]);
+  });
+
+  it("puts a picture on a word: only the owner's own pictures, never a recording", async () => {
+    const cookie = await member('priya');
+    const json = { Cookie: cookie, 'Content-Type': 'application/json' };
+    const created = await app.request('/api/studio/decks', { method: 'POST', headers: json, body: JSON.stringify({ title: 'Pictures', targetLang: 'ko', sourceLang: 'en', cardText: '물 | water' }) });
+    const { deck } = (await created.json()) as { deck: { id: string; code: string } };
+    const card = ((await (await app.request(`/api/decks/code/${deck.code}`)).json()) as { cards: { id: string }[] }).cards[0];
+    const upload = async (who: string, bytes: Uint8Array) => {
+      const fd = new FormData();
+      fd.append('file', new Blob([Uint8Array.from(bytes)]), 'x');
+      return ((await (await app.request('/api/media', { method: 'POST', headers: { Cookie: who, Origin: 'http://localhost' }, body: fd })).json()) as { id: string }).id;
+    };
+    const put = (who: string, mediaId: string | null) =>
+      app.request(`/api/studio/decks/${deck.id}/cards/${card.id}/image`, { method: 'PUT', headers: { ...json, Cookie: who }, body: JSON.stringify({ mediaId }) });
+
+    const picture = await upload(cookie, pngWithMetadata());
+    expect(picture).toMatch(/\.png$/);
+    expect((await put(cookie, picture)).status).toBe(200);
+    const practice = (await (await app.request(`/api/decks/code/${deck.code}`)).json()) as { cards: { imageMediaId?: string }[] };
+    expect(practice.cards[0].imageMediaId).toBe(picture);
+
+    const recording = await upload(cookie, TINY_MP3);
+    const wrongKind = await put(cookie, recording);
+    expect(wrongKind.status).toBe(400);
+    expect(((await wrongKind.json()) as { error: string }).error).toMatch(/not a picture/);
+    const ravi = await member('ravi');
+    expect((await put(cookie, await upload(ravi, pngWithMetadata()))).status).toBe(400);
+    expect((await put(ravi, picture)).status).toBe(403);
+
+    expect((await put(cookie, null)).status).toBe(200);
+    const after = (await (await app.request(`/api/decks/code/${deck.code}`)).json()) as { cards: { imageMediaId?: string }[] };
+    expect(after.cards[0].imageMediaId).toBeUndefined();
   });
 
   it('keeps each account within its media quota', async () => {
@@ -272,8 +342,8 @@ describe('HTTP: import and export', () => {
     c = createContainer({ dbFile: ':memory:', mediaDir: dir, mediaQuotaBytes: 100 });
     app = createApp(c);
     const cookie = await member('priya');
-    expect((await postAudio(cookie, { 'a.mp3': TINY_MP3 })).status).toBe(200);
-    const over = await postAudio(cookie, { 'b.mp3': TINY_MP3 });
+    expect((await postMedia(cookie, { 'a.mp3': TINY_MP3 })).status).toBe(200);
+    const over = await postMedia(cookie, { 'b.mp3': TINY_MP3 });
     expect(over.status).toBe(413);
     expect(((await over.json()) as { error: string }).error).toMatch(/limit for this account/);
     // The same quota applies to single uploads.
@@ -284,10 +354,10 @@ describe('HTTP: import and export', () => {
 
   it('refuses a broken zip and oversized batches', async () => {
     const cookie = await member('priya');
-    const broken = await app.request('/api/studio/import/audio', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/zip' }, body: 'not a zip' });
+    const broken = await app.request('/api/studio/import/media', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/zip' }, body: 'not a zip' });
     expect(broken.status).toBe(400);
     const many = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`${i}.mp3`, TINY_MP3]));
-    const tooMany = await postAudio(cookie, many);
+    const tooMany = await postMedia(cookie, many);
     expect(tooMany.status).toBe(400);
     expect(((await tooMany.json()) as { error: string }).error).toMatch(/at most 1000 files/);
   });

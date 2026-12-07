@@ -38,6 +38,27 @@ export function looksLikeHtml(s: string): boolean {
   return /<\/?(br|div|span|b|i|u|p|font|img|ruby|rt|rp|sup|sub|strong|em|li|ul|ol|hr)\b[^>]*>|&(nbsp|amp|lt|gt|quot|#\d+|#x[0-9a-f]+);/i.test(s);
 }
 
+/**
+ * Picture file names from <img src="..."> tags, in order. Anki keeps the
+ * plain file name in src; entities are decoded, and a %-encoded name is
+ * offered in both spellings so the caller can match either.
+ */
+export function imageRefs(s: string): string[] {
+  const out: string[] = [];
+  for (const m of s.matchAll(/<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    const src = decodeEntities((m[1] ?? m[2] ?? m[3] ?? '').trim());
+    if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src)) continue; // http:, data: … are not package files
+    out.push(src);
+    try {
+      const plain = decodeURIComponent(src);
+      if (plain !== src) out.push(plain);
+    } catch {
+      /* not %-encoded */
+    }
+  }
+  return out;
+}
+
 /** Sound file names referenced by [sound:...] tags, in order. */
 export function soundRefs(s: string): string[] {
   return [...s.matchAll(/\[sound:([^\]]+)\]/g)].map((m) => m[1].trim());

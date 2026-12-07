@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createContainer, type Container } from './container';
 import { DuplicateCodeError, type NewDeck } from './ports';
 import { sqliteRateLimiter } from './adapters/sqlite/stores';
+import { localMediaStore } from './adapters/local';
+import { stripImageMetadata } from './media/files';
+import { hasSecret, pngWithMetadata } from './media/testing';
 import { defaultScriptMeta } from '../core/script';
 import { newState } from '../core/srs';
 import { DEFAULT_RULES } from '../core/rules';
@@ -118,18 +121,24 @@ describe('ProgressStore (SQLite)', () => {
 });
 
 describe('MediaStore (local folder)', () => {
-  it('saves, reads and removes an upload', async () => {
-    const bytes = new Uint8Array([137, 80, 78, 71]);
-    const m = await c.media.put({ bytes, mime: 'image/png', ownerId: 'u1' });
+  it('saves, reads and removes an upload, typed by its bytes and without metadata', async () => {
+    const m = await c.media.put({ bytes: pngWithMetadata(), mime: 'application/octet-stream', ownerId: 'u1' });
     expect(m.url).toBe(`/media/${m.id}`);
-    expect((await c.media.get(m.id))?.bytes).toEqual(Buffer.from(bytes));
+    expect(m.id).toMatch(/\.png$/);
+    const stored = await c.media.get(m.id);
+    expect(stored?.mime).toBe('image/png');
+    expect(stored?.bytes).toEqual(Buffer.from(stripImageMetadata(pngWithMetadata(), 'image/png')));
+    expect(hasSecret(stored!.bytes)).toBe(false);
     await c.media.remove(m.id);
     expect(await c.media.get(m.id)).toBeNull();
   });
 
   it('rejects unknown types and big files', async () => {
-    await expect(c.media.put({ bytes: new Uint8Array(4), mime: 'image/svg+xml', ownerId: 'u1' })).rejects.toThrow(/not allowed/);
-    await expect(c.media.put({ bytes: new Uint8Array(2_000_001), mime: 'image/png', ownerId: 'u1' })).rejects.toThrow(/too big/);
+    await expect(c.media.put({ bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), mime: 'image/svg+xml', ownerId: 'u1' })).rejects.toThrow(/Use a picture/);
+    // The folder adapter on its own still checks the type it is given and the size.
+    const raw = localMediaStore(c.db, mediaDir);
+    await expect(raw.put({ bytes: new Uint8Array(4), mime: 'image/svg+xml', ownerId: 'u1' })).rejects.toThrow(/not allowed/);
+    await expect(raw.put({ bytes: new Uint8Array(2_000_001), mime: 'image/png', ownerId: 'u1' })).rejects.toThrow(/too big/);
   });
 });
 

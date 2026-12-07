@@ -19,12 +19,12 @@ export interface ImportState {
   mapping: Mapping;
   /** Fill missing readings with automatic romanization (Korean decks). */
   romanize: boolean;
-  /** Bring the words' audio along (Anki packages that have it). */
-  audio: boolean;
+  /** Bring the words' audio and pictures along (Anki packages that have them). */
+  media: boolean;
 }
 
 export function startImport(source: ImportSource): ImportState {
-  return { source, tableIndex: 0, mapping: guessMapping(source.tables[0]), romanize: true, audio: true };
+  return { source, tableIndex: 0, mapping: guessMapping(source.tables[0]), romanize: true, media: true };
 }
 
 /** Whether this import waits for the romanizer to load before it can be created. */
@@ -44,7 +44,8 @@ export function useImportResult(state: ImportState | null, romanizer: Romanizer 
     const table = state.source.tables[state.tableIndex];
     const converted = tableToCards(table, state.mapping);
     const withAudio = converted.cards.filter((c) => c.audioFile).length;
-    if (!state.audio || !state.source.anki?.media) converted.cards = converted.cards.map(({ audioFile: _drop, ...c }) => c);
+    const withPictures = converted.cards.filter((c) => c.imageFile).length;
+    if (!state.media || !state.source.anki?.media) converted.cards = converted.cards.map(({ audioFile: _a, imageFile: _i, ...c }) => c);
     const missingReadings = converted.cards.filter((c) => !c.reading).length;
     let romanized = 0;
     if (romanizer && state.romanize && missingReadings) {
@@ -59,8 +60,8 @@ export function useImportResult(state: ImportState | null, romanizer: Romanizer 
     let problem = mappingProblem(state.mapping);
     if (!problem && !converted.cards.length) problem = 'No row has both a word and a meaning. Check the columns below.';
     if (!problem && parts.length > MAX_IMPORT_PARTS) problem = `This makes ${parts.length} decks, and you can create ${MAX_IMPORT_PARTS} an hour. Split the file and import the rest later.`;
-    const audioFiles = new Set(converted.cards.map((c) => c.audioFile).filter(Boolean)).size;
-    return { table, converted, parts, problem, missingReadings, romanized, withAudio, audioFiles };
+    const mediaFiles = new Set(converted.cards.flatMap((c) => [c.audioFile, c.imageFile]).filter(Boolean)).size;
+    return { table, converted, parts, problem, missingReadings, romanized, withAudio, withPictures, mediaFiles };
   }, [state, romanizer]);
 }
 
@@ -72,7 +73,7 @@ export function ImportPanel({ state, onChange, onClear, targetLang, title }: { s
   const result = useImportResult(state, romanizer)!;
   const [showSkipped, setShowSkipped] = useState(false);
   const { source } = state;
-  const { table, converted, parts, problem, missingReadings, romanized, withAudio, audioFiles } = result;
+  const { table, converted, parts, problem, missingReadings, romanized, withAudio, withPictures, mediaFiles } = result;
   const setRole = (col: number, role: FieldRole) => {
     const mapping = [...state.mapping];
     // A role sits on one column: choosing it here frees the column that had it.
@@ -144,14 +145,20 @@ export function ImportPanel({ state, onChange, onClear, targetLang, title }: { s
         </div>
       </fieldset>
 
-      {withAudio > 0 && source.anki?.media && (
+      {withAudio + withPictures > 0 && source.anki?.media && (
         <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={state.audio} onChange={(e) => onChange({ ...state, audio: e.target.checked })} />
+          <input type="checkbox" className="mt-1" checked={state.media} onChange={(e) => onChange({ ...state, media: e.target.checked })} />
           <span>
-            Import the audio of {fmt(withAudio)} {withAudio === 1 ? 'word' : 'words'}
+            Import{' '}
+            {[
+              withAudio > 0 && `the audio of ${fmt(withAudio)} ${withAudio === 1 ? 'word' : 'words'}`,
+              withPictures > 0 && `the pictures of ${fmt(withPictures)} ${withPictures === 1 ? 'word' : 'words'}`,
+            ]
+              .filter(Boolean)
+              .join(' and ')}
             <span className="block text-xs text-slate-500">
-              {state.audio ? `${fmt(audioFiles)} ${audioFiles === 1 ? 'file' : 'files'} will be uploaded when you create the deck. ` : ''}Learners hear the recording instead of the device voice.
-              Pictures are not imported.
+              {state.media ? `${fmt(mediaFiles)} ${mediaFiles === 1 ? 'file' : 'files'} will be uploaded when you create the deck. ` : ''}Learners hear the recording instead of the device voice, and
+              see the picture with the meaning.
             </span>
           </span>
         </label>

@@ -24,7 +24,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 3 | Learner dashboard: due now across decks, streak, daily goal, heatmap, forecast, memory stages, leeches | done |
 | 4 | Offline answer outbox with idempotency keys and retry | done |
 | 5 | Import CSV/TSV and Anki `.apkg`; export CSV | done |
-| 5b | Import Anki audio (media index, quota); read real Anki 2.1.50+ exports | done |
+| 5b | Import Anki audio (media index, quota); read real Anki 2.1.50+ exports (cycle 12) | done |
 | 6 | FSRS: per-deck desired retention, leech warning, paused words | done |
 | 6b | Per-learner FSRS optimizer (needs `@open-spaced-repetition/binding`, Node 24) | planned |
 | 7 | OpenAPI spec + API reference page | done |
@@ -32,8 +32,32 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 9 | Docker image + compose, backup/restore docs | done |
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | done |
 | 11 | Dependency security: patched static-file advisory, audit in CI, Dependabot | done |
+| 13 | Pictures on words: shown in practice, editor upload, Anki import, metadata stripped from every upload | done |
 
 ## Log
+
+### Cycle 13: pictures on words, and private uploads (done)
+
+**Audit**
+- Cards have had an `imageMediaId` since the start, and the API accepted one, but no screen ever showed it and teachers had no way to add one. Anki imports dropped pictures.
+- `/api/media` stored files under the type the browser *claimed*. An HTML or SVG file labelled `image/png` was stored (and served as PNG with `nosniff`, so not run, but still kept).
+- Phone photos carry EXIF: GPS position, time, camera serial. Every uploaded picture (logos included) was served with it to every learner.
+
+**Research** (RESEARCH.md §6)
+- `createImageBitmap` applies EXIF orientation by default in current browsers (the spec renamed `none` to `from-image`), so a canvas re-encode bakes it into the pixels. iOS Safari cannot encode WebP from a canvas (WebKit bug 226950), so the browser code checks the blob type and falls back to JPEG on white.
+- No image library is needed on the server to remove metadata: JPEG, PNG, WebP and GIF are chunked formats, and the pixel data can be copied unchanged.
+
+**Changed**
+- **Every upload is typed by its bytes** (`checkedMediaStore` wraps any media store, so a future S3 adapter gets it too): PNG, JPEG, WebP, GIF, MP3, M4A, OGG, WAV, WebM; HEIC/AVIF photos are not mistaken for MP4 audio; SVG and HTML are refused.
+- **Pictures lose their metadata on the server**: JPEG keeps JFIF, the ICC colour profile, Adobe and the decoding segments, plus a minimal EXIF with *only* the orientation (so portrait photos stay upright); comments, XMP, IPTC, MPF and anything after the end marker go. PNG drops text, time and EXIF chunks; WebP drops EXIF/XMP and clears their flags; GIF drops comments and non-looping application blocks. A picture whose structure does not add up is refused.
+- **Editor**: Words → "Audio and pictures (optional)": per word, a recording and a picture, each with remove. Photos are shrunk in the browser (longest side 1,280 px, WebP 0.85, JPEG on Safari): a 12 MB phone photo becomes about 150 KB. GIFs are sent as they are (animation kept).
+- **Practice**: the picture shows when a word is met, after each answer, when the meaning is revealed in reading rounds, and with the prompt in writing rounds. Never with a multiple-choice question, where it would give the answer away. Fixed-height box, so nothing jumps while it loads.
+- **Anki import**: `<img src>` in fields (quoted, unquoted, entity- or %-encoded) brings the picture along, like audio. The batch route is now `POST /api/studio/import/media`; a file whose bytes do not match its name's kind is skipped with a reason; pictures over 2 MB are skipped. The import option and the after-import note count recordings and pictures.
+- API: `PUT /api/studio/decks/:id/cards/:cardId/image`; a card may only use its owner's own pictures, and never a recording as a picture.
+
+**Tested**
+- 206 unit tests: hand-built JPEG/PNG/WebP/GIF files carrying a secret in EXIF, XMP, IPTC, comments, text chunks and trailing data come out without it, segment order and scan data intact; orientation in both byte orders; type sniffing (HEIC, SVG, HTML refused); picture routes (owner, kind, removal); mismatched and oversized import files; the real Anki fixtures now include a picture (stored without its text chunk).
+- 20 browser tests: a teacher adds a PNG to a word, it arrives as WebP without the secret and learners see it decoded; a JPEG made by Chromium with an EXIF place name and "rotate 90°" is uploaded raw, comes back without the place name and still displays rotated (20×40); the real Anki import brings 2 recordings and 1 picture.
 
 ### Cycle 12: Anki audio import, and real Anki exports (done)
 
@@ -54,7 +78,7 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 - 193 unit tests: both real Anki packages (words, deck name, audio list, unused file left out), the website's two-step import with the real package over HTTP (stored WAV byte-identical to Anki's file), protobuf reader, unsafe media names, quota, owner checks, orphan cleanup.
 - Browser test now imports the real Anki package: 3 words, 2 recordings uploaded in one batch, served as `audio/wav`; the word without audio has none.
 
-**Next**: 6b (FSRS optimizer) once Node 24 is in place, or playing imported audio offline.
+**Next**: 6b (FSRS optimizer) once Node 24 is in place, or playing imported audio offline. (Cycle 13 took pictures first: they were stored but never shown.)
 
 ### Cycle 11: dependency security (done)
 

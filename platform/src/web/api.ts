@@ -74,13 +74,13 @@ export const api = {
   deleteDeck: (id: string) => call<{ ok: true }>('DELETE', `/api/studio/decks/${id}`),
   /** Preview an Anki collection (or whole package); nothing is saved. */
   importAnki: (bytes: Uint8Array, hadMedia: boolean) => call<AnkiImport>('POST', `/api/studio/import/anki${hadMedia ? '?media=1' : ''}`, bytes),
-  importAudio: (zip: Uint8Array) =>
-    call<{ stored: Record<string, string>; skipped: { name: string; reason: string }[]; usage: { bytes: number; quotaBytes: number } }>('POST', '/api/studio/import/audio', zip, 'application/zip'),
+  importMedia: (zip: Uint8Array) =>
+    call<{ stored: Record<string, string>; skipped: { name: string; reason: string }[]; usage: { bytes: number; quotaBytes: number } }>('POST', '/api/studio/import/media', zip, 'application/zip'),
   exportUrl: (id: string, format: ExportFormat) => `/api/studio/decks/${id}/export?format=${format}`,
   saveCards: (id: string, text: string) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards`, { text }),
-  setCardAudio: (id: string, cardId: string, mediaId: string | null) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards/${cardId}/audio`, { mediaId }),
+  setCardMedia: (id: string, cardId: string, kind: 'audio' | 'image', mediaId: string | null) => call<{ cards: Card[] }>('PUT', `/api/studio/decks/${id}/cards/${cardId}/${kind}`, { mediaId }),
   updateCreator: (b: { displayName?: string; branding?: Branding }) => call<{ creator: Creator }>('PATCH', '/api/studio/creator', b),
-  upload: (file: File) => {
+  upload: (file: Blob) => {
     const fd = new FormData();
     fd.append('file', file);
     return call<{ id: string; url: string; mime: string; size: number }>('POST', '/api/media', fd);

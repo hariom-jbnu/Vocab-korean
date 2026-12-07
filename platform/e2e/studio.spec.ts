@@ -53,21 +53,21 @@ test.describe('teacher', () => {
     expect(text).toContain('친구,friend,chingu');
   });
 
-  test('imports a package exported by Anki, with its audio: only the used files are uploaded and land on the cards', async ({ page }) => {
+  test('imports a package exported by Anki, with its audio and pictures: only the used files are uploaded and land on the cards', async ({ page }) => {
     await signUp(page);
     await page.goto('/studio/new');
     const uploads: number[] = [];
     page.on('request', (r) => r.url().includes('/api/studio/import/') && uploads.push(r.postDataBuffer()?.length ?? 0));
-    // Written by Anki's own exporter: zstd collection, WAL header, unicase collation, zstd-packed audio, one unused file.
+    // Written by Anki's own exporter: zstd collection, WAL header, unicase collation, zstd-packed media, one unused file.
     await page.locator('#import-file').setInputFiles('src/server/importers/fixtures/anki-modern.apkg');
     await expect(page.getByText('3 words ready')).toBeVisible();
-    await expect(page.getByLabel(/Import the audio of 2 words/)).toBeChecked();
-    await expect(page.getByText('2 files will be uploaded when you create the deck.')).toBeVisible();
+    await expect(page.getByLabel(/Import the audio of 2 words and the pictures of 1 word/)).toBeChecked();
+    await expect(page.getByText('3 files will be uploaded when you create the deck.')).toBeVisible();
     expect(await a11yProblems(page)).toEqual([]);
     await page.getByRole('button', { name: 'Create deck and get a code' }).click();
-    await expect(page).toHaveURL(/created=1&audio=2&audioSkipped=0/);
-    await expect(page.getByRole('status')).toContainText('Audio came along: 2 recordings.');
-    // The preview sent the collection and the media list; one audio batch held the two used files.
+    await expect(page).toHaveURL(/created=1&audio=2&pictures=1&mediaSkipped=0/);
+    await expect(page.getByRole('status')).toContainText('Came along: 2 recordings and 1 picture.');
+    // The preview sent the collection and the media list; one batch held the three used files.
     expect(uploads).toHaveLength(2);
 
     const code = (await page
@@ -78,7 +78,9 @@ test.describe('teacher', () => {
     const deck = await (await page.request.get(`/api/decks/code/${code}`)).json();
     const school = deck.cards.find((c: { term: string }) => c.term === '학교');
     expect(school.audioMediaId).toMatch(/\.wav$/);
-    expect(deck.cards.find((c: { term: string }) => c.term === '물').audioMediaId).toBeUndefined();
+    const water = deck.cards.find((c: { term: string }) => c.term === '물');
+    expect(water.audioMediaId).toBeUndefined();
+    expect(water.imageMediaId).toMatch(/\.png$/);
     const audio = await page.request.get(`/media/${school.audioMediaId}`);
     expect(audio.headers()['content-type']).toBe('audio/wav');
   });

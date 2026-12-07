@@ -93,14 +93,24 @@ export function NewDeckPage() {
         return;
       }
       let { parts } = importResult;
-      let audioNote = '';
+      let mediaNote = '';
       const anki = imported?.source.anki;
-      const audioNames = [...new Set(parts.flat().flatMap((c) => (c.audioFile ? [c.audioFile] : [])))];
-      if (anki?.media && audioNames.length) {
-        const { uploadPackageAudio } = await import('../importer/audio');
-        const audio = await uploadPackageAudio(anki.file, anki.media, audioNames, (done, total) => setBusy(`Uploading audio ${done} of ${total}…`));
-        parts = parts.map((p) => p.map(({ audioFile, ...c }) => (audioFile && audio.ids.has(audioFile) ? { ...c, audioMediaId: audio.ids.get(audioFile) } : c)));
-        audioNote = `&audio=${audio.ids.size}&audioSkipped=${audio.skipped.length}`;
+      const names = (pick: (c: (typeof parts)[number][number]) => string | undefined) => new Set(parts.flat().flatMap((c) => (pick(c) ? [pick(c)!] : [])));
+      const audioNames = names((c) => c.audioFile);
+      const imageNames = names((c) => c.imageFile);
+      if (anki?.media && audioNames.size + imageNames.size) {
+        const { uploadPackageMedia } = await import('../importer/media');
+        const up = await uploadPackageMedia(anki.file, anki.media, [...audioNames, ...imageNames], (done, total) => setBusy(`Uploading audio and pictures: ${done} of ${total}…`));
+        const ids = up.ids;
+        parts = parts.map((p) =>
+          p.map(({ audioFile, imageFile, ...c }) => ({
+            ...c,
+            ...(audioFile && ids.has(audioFile) ? { audioMediaId: ids.get(audioFile) } : {}),
+            ...(imageFile && ids.has(imageFile) ? { imageMediaId: ids.get(imageFile) } : {}),
+          })),
+        );
+        const stored = (set: Set<string>) => [...set].filter((n) => ids.has(n)).length;
+        mediaNote = `&audio=${stored(audioNames)}&pictures=${stored(imageNames)}&mediaSkipped=${up.skipped.length}`;
       }
       let first: string | undefined;
       for (let i = 0; i < parts.length; i++) {
@@ -108,7 +118,7 @@ export function NewDeckPage() {
         const { deck } = await api.createDeck({ ...base, title: partTitle(title.trim(), i, parts.length), cards: parts[i] });
         first ??= deck.id;
       }
-      navigate(parts.length > 1 ? `/studio?imported=${parts.length}${audioNote}` : `/studio/decks/${first}?created=1${audioNote}`);
+      navigate(parts.length > 1 ? `/studio?imported=${parts.length}${mediaNote}` : `/studio/decks/${first}?created=1${mediaNote}`);
     } catch (err) {
       setError((err as Error).message);
     } finally {

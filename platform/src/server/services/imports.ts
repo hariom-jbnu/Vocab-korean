@@ -4,43 +4,41 @@
  * the server opens them. The result is a preview table: nothing is saved
  * until the teacher creates the deck.
  *
- * Audio comes afterwards, in batches: the browser sends only the files the
- * new cards use, as a small zip named by the deck's own file names, and
- * gets media ids back to put on the cards.
+ * Audio and pictures come afterwards, in batches: the browser sends only
+ * the files the new cards use, as a small zip named by the deck's own file
+ * names, and gets media ids back to put on the cards.
  */
 import { unzipSync } from 'fflate';
 import { zstdDecompressSync } from 'node:zlib';
 import type { User } from '../../core/types';
-import { AnkiImportError, AUDIO_EXTENSIONS, readAnkiPackage, type AnkiImport } from '../importers/apkg';
+import { AnkiImportError, AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, readAnkiPackage, type AnkiImport } from '../importers/apkg';
+import { kindOf, sniffMedia } from '../media/files';
 import { MediaRejectedError, type MediaStore, type RateLimiter } from '../ports';
 import { DeckError } from './decks';
 
 /** Anki previews per account per hour. Each one opens a database, so keep it modest. */
 export const IMPORT_LIMIT = { count: 30, windowMs: 60 * 60 * 1000 };
-/** Audio batches per account per hour (a 2,000-word deck takes a handful). */
-export const AUDIO_BATCH_LIMIT = { count: 120, windowMs: 60 * 60 * 1000 };
-/** Files in one batch, and the largest single audio file once unpacked. */
-export const AUDIO_BATCH_FILES = 1000;
-export const MAX_AUDIO_BYTES = 5_000_000;
+/** Media batches per account per hour (a 2,000-word deck takes a handful). */
+export const MEDIA_BATCH_LIMIT = { count: 120, windowMs: 60 * 60 * 1000 };
+/** Files in one batch, and the largest single file of each kind once unpacked. */
+export const MEDIA_BATCH_FILES = 1000;
+export const MAX_FILE_BYTES = { audio: 5_000_000, image: 2_000_000 } as const;
 /** Unpacked bytes in one batch, so a small upload cannot expand without limit. */
 const MAX_BATCH_UNPACKED = 160 * 1024 * 1024;
-
-/** What a file is, from its first bytes; the name's extension is not trusted. */
-export function sniffAudio(b: Uint8Array): string | null {
-  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
-  if (b.length < 12) return null;
-  if (ascii(0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
-  if (ascii(0, 4) === 'OggS') return 'audio/ogg';
-  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'audio/wav';
-  if (ascii(4, 8) === 'ftyp') return 'audio/mp4';
-  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'audio/webm';
-  return null;
-}
 
 const ZSTD = [0x28, 0xb5, 0x2f, 0xfd];
 const isZstd = (b: Uint8Array) => ZSTD.every((v, i) => b[i] === v);
 
-export interface AudioBatchResult {
+/** What the deck's file name promises; the bytes must agree. */
+function kindByName(name: string): 'audio' | 'image' | null {
+  if (AUDIO_EXTENSIONS.test(name)) return 'audio';
+  if (IMAGE_EXTENSIONS.test(name)) return 'image';
+  return null;
+}
+
+const fileMb = (n: number) => `${n / 1_000_000} MB`;
+
+export interface MediaBatchResult {
   /** Deck file name -> media id. */
   stored: Record<string, string>;
   skipped: { name: string; reason: string }[];
@@ -74,24 +72,25 @@ export function createImportService(deps: { limiter: RateLimiter; media: MediaSt
       }
     },
 
-    /** Store a zip of audio files (named as in the deck, maybe zstd-compressed as in new Anki packages). */
-    async storeAudio(user: User, zip: Uint8Array): Promise<AudioBatchResult> {
+    /** Store a zip of audio files and pictures (named as in the deck, maybe zstd-compressed as in new Anki packages). */
+    async storeMedia(user: User, zip: Uint8Array): Promise<MediaBatchResult> {
       if (user.kind !== 'member') throw new DeckError('Sign in to import decks.', 403);
-      const r = await limiter.hit(`import-audio:user:${user.id}`, AUDIO_BATCH_LIMIT.count, AUDIO_BATCH_LIMIT.windowMs);
-      if (!r.ok) throw new DeckError(`Too many audio uploads. Try again in ${Math.ceil(r.retryAfterMs / 60000)} minutes.`, 429, r.retryAfterMs);
+      const r = await limiter.hit(`import-media:user:${user.id}`, MEDIA_BATCH_LIMIT.count, MEDIA_BATCH_LIMIT.windowMs);
+      if (!r.ok) throw new DeckError(`Too many uploads. Try again in ${Math.ceil(r.retryAfterMs / 60000)} minutes.`, 429, r.retryAfterMs);
 
-      const skipped: AudioBatchResult['skipped'] = [];
+      const skipped: MediaBatchResult['skipped'] = [];
       let files: Record<string, Uint8Array>;
       let entries = 0;
       let unpacked = 0;
       try {
         files = unzipSync(zip, {
           filter: (f) => {
-            if (++entries > AUDIO_BATCH_FILES) throw new DeckError(`Send at most ${AUDIO_BATCH_FILES} files at a time.`);
+            if (++entries > MEDIA_BATCH_FILES) throw new DeckError(`Send at most ${MEDIA_BATCH_FILES} files at a time.`);
             unpacked += f.originalSize;
-            if (unpacked > MAX_BATCH_UNPACKED) throw new DeckError('This batch of audio is too large. Send fewer files at a time.', 413);
-            if (f.originalSize > MAX_AUDIO_BYTES + 1024) {
-              skipped.push({ name: f.name, reason: 'larger than 5 MB' });
+            if (unpacked > MAX_BATCH_UNPACKED) throw new DeckError('This batch is too large. Send fewer files at a time.', 413);
+            const kind = kindByName(f.name);
+            if (kind && f.originalSize > MAX_FILE_BYTES[kind] + 1024) {
+              skipped.push({ name: f.name, reason: `larger than ${fileMb(MAX_FILE_BYTES[kind])}` });
               return false;
             }
             return true;
@@ -99,27 +98,28 @@ export function createImportService(deps: { limiter: RateLimiter; media: MediaSt
         });
       } catch (e) {
         if (e instanceof DeckError) throw e;
-        throw new DeckError('The audio could not be read. Choose the Anki file again and retry.');
+        throw new DeckError('The files could not be read. Choose the Anki file again and retry.');
       }
 
       const ready: { name: string; bytes: Uint8Array; mime: string }[] = [];
       for (const [name, packed] of Object.entries(files)) {
-        if (!AUDIO_EXTENSIONS.test(name) || /[\\/]/.test(name)) {
-          skipped.push({ name, reason: 'not an audio file' });
+        const kind = kindByName(name);
+        if (!kind || /[\\/]/.test(name)) {
+          skipped.push({ name, reason: 'not audio or a picture' });
           continue;
         }
         let bytes = packed;
         if (isZstd(bytes)) {
           try {
-            bytes = zstdDecompressSync(bytes, { maxOutputLength: MAX_AUDIO_BYTES });
+            bytes = zstdDecompressSync(bytes, { maxOutputLength: MAX_FILE_BYTES[kind] });
           } catch {
-            skipped.push({ name, reason: 'larger than 5 MB or damaged' });
+            skipped.push({ name, reason: `larger than ${fileMb(MAX_FILE_BYTES[kind])} or damaged` });
             continue;
           }
         }
-        const mime = sniffAudio(bytes);
-        if (!mime) {
-          skipped.push({ name, reason: 'not a known audio format' });
+        const mime = sniffMedia(bytes);
+        if (!mime || kindOf(mime) !== kind) {
+          skipped.push({ name, reason: kind === 'audio' ? 'not a known audio format' : 'not a PNG, JPEG, WebP or GIF picture' });
           continue;
         }
         ready.push({ name, bytes, mime });

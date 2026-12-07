@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { openDatabase } from './adapters/sqlite/db';
 import { sqliteCreatorStore, sqliteDeckStore, sqliteMaintenance, sqliteProgressStore, sqliteRateLimiter, sqliteReportStore, sqliteSettingsStore, sqliteUserStore } from './adapters/sqlite/stores';
 import { localMediaStore, mockGoogleProvider } from './adapters/local';
+import { checkedMediaStore } from './media/files';
 import { createAuthService } from './services/auth';
 import { createDeckService } from './services/decks';
 import { createImportService } from './services/imports';
@@ -52,7 +53,7 @@ export function createContainer(opts: ContainerOptions) {
   };
   const limiter = sqliteRateLimiter(db);
   const maintenance = sqliteMaintenance(db, sqlite);
-  const media = localMediaStore(db, opts.mediaDir);
+  const media = checkedMediaStore(localMediaStore(db, opts.mediaDir));
   const google = opts.google ?? mockGoogleProvider();
 
   return {

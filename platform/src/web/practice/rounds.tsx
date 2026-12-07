@@ -7,7 +7,7 @@ import { buildQuestion, gradeChoice, gradeSelf, gradeTyped, type Outcome, type Q
 import type { ScriptAdapter } from '../../core/script';
 import type { Grade } from '../../core/srs';
 import type { Card, PracticeDeck } from '../../core/types';
-import { Feedback, SpeakButton, SpellingFeedback, Term, shuffle, useKeys, useSpeaker } from './shared';
+import { CardPicture, Feedback, SpeakButton, SpellingFeedback, Term, shuffle, useKeys, useSpeaker } from './shared';
 import { wait } from './speech';
 import { loadKoreanKeyboard } from '../korean';
 
@@ -359,6 +359,7 @@ export function ReadingRound({ card, data, firstTry, onDone }: RoundProps) {
               <SpeakButton small onClick={() => play(text, { audioMediaId: sentence ? undefined : card.audioMediaId })} />
             </div>
           </div>
+          <CardPicture card={card} size="sm" />
           <p className="text-center text-sm text-slate-600">Did you read and understand it?</p>
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-ghost" onClick={() => done(false)}>
@@ -395,6 +396,11 @@ function MeaningPrompt({ card, data }: { card: Card; data: PracticeDeck }) {
       <div className="mt-2">
         <SpeakButton small onClick={() => play(card.term, { audioMediaId: card.audioMediaId })} label="Hear it" />
       </div>
+      {card.imageMediaId && (
+        <div className="mt-3">
+          <CardPicture card={card} size="sm" />
+        </div>
+      )}
     </div>
   );
 }

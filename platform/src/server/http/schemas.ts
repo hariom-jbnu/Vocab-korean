@@ -29,4 +29,4 @@ export const cardTextSchema = z.object({
   text: z.string().max(MAX_CARD_TEXT).describe('One card per line: term | meaning | reading | example | example translation | meaning 2 | writing prompt'),
 });
 
-export const cardAudioSchema = z.object({ mediaId: z.string().nullable().describe('A media id from POST /api/media, or null to remove the recording.') });
+export const cardMediaSchema = z.object({ mediaId: z.string().nullable().describe('A media id from POST /api/media, or null to remove the file.') });

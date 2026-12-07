@@ -9,7 +9,8 @@ come from Anki's Python library itself:
     /tmp/ankienv/bin/python scripts/make-anki-fixtures.py src/server/importers/fixtures
 
 Each deck holds three Basic notes in "Korean::Audio test"; two of them play a
-short WAV tone and a third media file is in the collection but unused.
+short WAV tone, one shows a small PNG picture, and a third sound file is in
+the collection but unused.
 """
 
 import io
@@ -19,6 +20,7 @@ import struct
 import sys
 import tempfile
 import wave
+import zlib
 
 from anki.collection import Collection, ExportAnkiPackageOptions
 
@@ -34,6 +36,15 @@ def tone(freq: int) -> bytes:
     return buf.getvalue()
 
 
+def png(rgb: tuple[int, int, int], size: int = 8) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\x00" + bytes(rgb) * size for _ in range(size))
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"tEXt", b"Comment\x00made for a test") + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 def main(out: str) -> None:
     os.makedirs(out, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
@@ -47,6 +58,9 @@ def main(out: str) -> None:
                 name = col.media.write_data(f"{term}.wav", tone(freq))
                 note["Front"] = f"{term} [sound:{name}]"
             note["Back"] = meaning
+            if term == "물":
+                picture = col.media.write_data("물.png", png((40, 120, 220)))
+                note["Back"] = f'{meaning} <img src="{picture}">'
             col.add_note(note, did)
         col.media.write_data("unused.wav", tone(660))
         for legacy, name in ((False, "anki-modern.apkg"), (True, "anki-legacy.apkg")):

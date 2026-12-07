@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { createDeckSchema, updateDeckSchema, brandingSchema } from '../services/decks';
 import { answerSchema, pauseSchema } from '../services/progress';
 import { settingsSchema } from '../services/dashboard';
-import { cardAudioSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
+import { cardMediaSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
 
 /** Who may call a route. */
 export type Access = 'anyone' | 'learner' | 'member' | 'admin';
@@ -180,7 +180,16 @@ export const ROUTES: RouteDoc[] = [
     access: 'member',
     body: json(cardTextSchema),
   },
-  { method: 'put', path: '/api/studio/decks/:id/cards/:cardId/audio', tag: 'Studio', summary: 'Attach or remove a recording', access: 'member', body: json(cardAudioSchema) },
+  { method: 'put', path: '/api/studio/decks/:id/cards/:cardId/audio', tag: 'Studio', summary: 'Attach or remove a recording', access: 'member', body: json(cardMediaSchema) },
+  {
+    method: 'put',
+    path: '/api/studio/decks/:id/cards/:cardId/image',
+    tag: 'Studio',
+    summary: 'Attach or remove a picture',
+    description: 'The picture shows next to the meaning during practice. The media id must be a picture you uploaded.',
+    access: 'member',
+    body: json(cardMediaSchema),
+  },
   {
     method: 'get',
     path: '/api/studio/decks/:id/export',
@@ -196,7 +205,7 @@ export const ROUTES: RouteDoc[] = [
     tag: 'Studio',
     summary: 'Preview an Anki package or collection',
     description:
-      'Send the .apkg/.colpkg, or a zip of its collection, `meta` and `media` index, or just the collection, as the raw body. Returns one table per note type, the audio file each field refers to (`sounds`), and where those files sit in the package (`media`); nothing is stored. 30 previews an hour.',
+      'Send the .apkg/.colpkg, or a zip of its collection, `meta` and `media` index, or just the collection, as the raw body. Returns one table per note type, the audio file and picture each field refers to (`sounds`, `pictures`), and where those files sit in the package (`media`); nothing is stored. 30 previews an hour.',
     access: 'member',
     query: [{ name: 'media', description: '1 when the package had audio or pictures.', schema: { type: 'string', enum: ['1'] } }],
     body: { contentType: 'application/octet-stream', description: 'The package or collection bytes (up to 64 MB).' },
@@ -204,11 +213,11 @@ export const ROUTES: RouteDoc[] = [
   },
   {
     method: 'post',
-    path: '/api/studio/import/audio',
+    path: '/api/studio/import/media',
     tag: 'Studio',
-    summary: 'Store a batch of audio files for imported words',
+    summary: 'Store a batch of audio files and pictures for imported words',
     description:
-      'A zip whose entries are named as the deck refers to them (`meokda.mp3`); entries may be zstd-compressed as in new Anki packages. The format is read from the bytes, not the name (MP3, M4A, Ogg, WAV, WebM; 5 MB each). Returns `stored` (file name → media id, for `audioMediaId` on new cards) and `skipped` with reasons. Counts against the account media quota (`MEDIA_QUOTA_MB`). 120 batches an hour.',
+      'A zip whose entries are named as the deck refers to them (`meokda.mp3`, `school.jpg`); entries may be zstd-compressed as in new Anki packages. The format is read from the bytes and must match the name’s kind: audio (MP3, M4A, Ogg, WAV, WebM; 5 MB each) or pictures (PNG, JPEG, WebP, GIF; 2 MB each, location and camera data removed). Returns `stored` (file name → media id, for `audioMediaId` or `imageMediaId` on new cards) and `skipped` with reasons. Counts against the account media quota (`MEDIA_QUOTA_MB`). 120 batches an hour.',
     access: 'member',
     body: { contentType: 'application/zip', description: 'Up to 1,000 files and 32 MB per batch.' },
     responses: { 400: 'Not a readable zip, or too many files.', 413: 'Over 32 MB, or over the media quota.', 429: 'Too many batches.' },
@@ -218,8 +227,9 @@ export const ROUTES: RouteDoc[] = [
     method: 'post',
     path: '/api/media',
     tag: 'Studio',
-    summary: 'Upload a recording or logo',
-    description: 'Audio (mp3, m4a, ogg, webm, wav) or an image, up to 5 MB. 60 uploads an hour.',
+    summary: 'Upload a recording, picture or logo',
+    description:
+      'Audio (MP3, M4A, Ogg, WebM, WAV; 5 MB) or a picture (PNG, JPEG, WebP, GIF; 2 MB). The type is read from the file itself; pictures lose their location and camera data. 60 uploads an hour.',
     access: 'member',
     body: { contentType: 'multipart/form-data', description: 'A `file` field.' },
     responses: { 201: 'Stored; returns its id and URL.', 400: 'Not an allowed file.', 413: 'Over 5 MB.' },

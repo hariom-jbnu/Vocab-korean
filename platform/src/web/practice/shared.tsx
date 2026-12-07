@@ -63,6 +63,20 @@ export function Term({ card, deck, size = 'xl' }: { card: Card; deck: PracticeDe
   );
 }
 
+/**
+ * The word's picture, if the teacher added one. The box has a fixed height so
+ * nothing jumps while it loads; the meaning is always written next to it,
+ * so the picture itself is decorative for screen readers.
+ */
+export function CardPicture({ card, size = 'md' }: { card: Card; size?: 'sm' | 'md' }) {
+  if (!card.imageMediaId) return null;
+  return (
+    <div className={`flex items-center justify-center overflow-hidden rounded-xl bg-slate-50 ${size === 'sm' ? 'h-28' : 'h-40 sm:h-48'}`}>
+      <img src={mediaUrl(card.imageMediaId)} alt="" className="max-h-full max-w-full object-contain" decoding="async" data-testid="card-picture" />
+    </div>
+  );
+}
+
 /** After an answer: right or wrong, the full card, and Continue. */
 export function Feedback({ ok, near, card, deck, extra, onContinue }: { ok: boolean; near?: boolean; card: Card; deck: PracticeDeck['deck']; extra?: ReactNode; onContinue: () => void }) {
   const { play } = useSpeaker(deck);
@@ -85,6 +99,7 @@ export function Feedback({ ok, near, card, deck, extra, onContinue }: { ok: bool
         <div className="text-lg">{card.meaning}</div>
         {card.meaningAlt && <div className="text-slate-500">{card.meaningAlt}</div>}
       </div>
+      <CardPicture card={card} size="sm" />
       {ex && (
         <div className="rounded-xl bg-slate-50 p-3">
           <div className="flex items-center gap-2" lang={deck.targetLang}>
@@ -126,6 +141,7 @@ export function MeetCard({ card, deck, onDone }: { card: Card; deck: PracticeDec
         <div className="text-xl">{card.meaning}</div>
         {card.meaningAlt && <div className="text-slate-500">{card.meaningAlt}</div>}
       </div>
+      <CardPicture card={card} />
       {card.examples.map((ex, i) => (
         <div key={i} className="rounded-xl bg-slate-50 p-3">
           <div className="flex items-center gap-2" lang={deck.targetLang}>

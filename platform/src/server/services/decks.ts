@@ -238,15 +238,21 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
       return decks.replaceCards(id, mergeDrafts(parsed.cards, existing));
     },
 
-    async setCardAudio(user: User, deckId: string, cardId: string, mediaId: string | undefined): Promise<Card[]> {
+    /** Put a recording or a picture on one word, or take it off (mediaId undefined). */
+    async setCardMedia(user: User, deckId: string, cardId: string, kind: 'audio' | 'image', mediaId: string | undefined): Promise<Card[]> {
       await ownedDeck(user, deckId);
       const cards = await decks.listCards(deckId, { includeHidden: true });
       const card = cards.find((c) => c.id === cardId);
       if (!card) throw new DeckError('Card not found.', 404);
-      if (mediaId) await checkMedia(user, [{ ...card, audioMediaId: mediaId }], new Set([card.audioMediaId ?? '']));
+      const field = kind === 'audio' ? 'audioMediaId' : 'imageMediaId';
+      if (mediaId && card[field] !== mediaId) {
+        // Files the card already has stay allowed; the new one must be the user's own, of the right kind.
+        const kept = new Set([card.audioMediaId, card.imageMediaId].filter((id): id is string => !!id && id !== mediaId));
+        await checkMedia(user, [{ ...card, [field]: mediaId }], kept);
+      }
       return decks.replaceCards(
         deckId,
-        cards.map((c) => (c.id === cardId ? { ...c, audioMediaId: mediaId } : c)),
+        cards.map((c) => (c.id === cardId ? { ...c, [field]: mediaId } : c)),
       );
     },
 

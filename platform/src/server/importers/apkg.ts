@@ -21,7 +21,7 @@
 import Database from 'better-sqlite3';
 import { unzipSync } from 'fflate';
 import { zstdDecompressSync } from 'node:zlib';
-import { fieldToText, soundRefs } from '../../core/importers/html';
+import { fieldToText, imageRefs, soundRefs } from '../../core/importers/html';
 import { MAX_IMPORT_ROWS } from '../../core/importers/delimited';
 import type { AnkiImport, AnkiNoteTable } from '../../core/importers/table';
 import { decodeMediaEntries, decodePackageVersion } from './protobuf';
@@ -32,8 +32,9 @@ export const MAX_COLLECTION_BYTES = 256 * 1024 * 1024;
 /** Largest media index we read (a list of file names). */
 const MAX_MEDIA_INDEX_BYTES = 32 * 1024 * 1024;
 
-/** Audio the platform can play and store (see MEDIA_TYPES); pictures are not imported. */
+/** Audio and pictures the platform can play, show and store (see MEDIA_TYPES). */
 export const AUDIO_EXTENSIONS = /\.(mp3|m4a|mp4|ogg|oga|opus|wav|webm)$/i;
+export const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif)$/i;
 
 /** Collection file names, best first. */
 export const COLLECTION_NAMES = ['collection.anki21b', 'collection.anki21', 'collection.anki2'] as const;
@@ -228,7 +229,7 @@ function readDeckName(db: Database.Database): string | undefined {
   return undefined;
 }
 
-/** Read every note into one table per note type. `media` links [sound:...] references to package files. */
+/** Read every note into one table per note type. `media` links [sound:...] and <img> references to package files. */
 export function readAnkiCollection(bytes: Uint8Array, hadMedia = false, media?: PackageMedia): AnkiImport {
   const db = openCollection(bytes);
   try {
@@ -239,32 +240,31 @@ export function readAnkiCollection(bytes: Uint8Array, hadMedia = false, media?: 
     } catch {
       throw new AnkiImportError('This Anki deck is damaged and cannot be read.');
     }
-    const byType = new Map<string, { rows: string[][]; sounds: string[][]; count: number }>();
-    /** Audio referenced by the rows we keep and present in the package. */
-    const usedAudio: Record<string, string> = {};
-    const audioOf = (field: string): string => {
-      const ref = soundRefs(field)
-        .map((n) => n.normalize('NFC'))
-        .find((n) => AUDIO_EXTENSIONS.test(n) && media?.files.has(n));
-      if (ref) usedAudio[ref] = media!.files.get(ref)!;
+    const byType = new Map<string, { rows: string[][]; sounds: string[][]; pictures: string[][]; count: number }>();
+    /** Files referenced by the rows we keep and present in the package: deck file name -> zip entry. */
+    const used: Record<string, string> = {};
+    const firstFile = (refs: string[], allowed: RegExp): string => {
+      const ref = refs.map((n) => n.normalize('NFC')).find((n) => allowed.test(n) && media?.files.has(n));
+      if (ref) used[ref] = media!.files.get(ref)!;
       return ref ?? '';
     };
     const notes = db.prepare('select mid, flds, tags from notes order by id').iterate() as IterableIterator<{ mid: number | bigint; flds: string; tags: string }>;
     for (const n of notes) {
       const mid = String(n.mid);
       let bucket = byType.get(mid);
-      if (!bucket) byType.set(mid, (bucket = { rows: [], sounds: [], count: 0 }));
+      if (!bucket) byType.set(mid, (bucket = { rows: [], sounds: [], pictures: [], count: 0 }));
       bucket.count++;
       if (bucket.rows.length >= MAX_IMPORT_ROWS) continue;
       const raw = n.flds.split('\x1f');
       bucket.rows.push([...raw.map((f) => fieldToText(f, { html: true })), n.tags.trim()]);
-      bucket.sounds.push(media ? raw.map(audioOf) : []);
+      bucket.sounds.push(media ? raw.map((f) => firstFile(soundRefs(f), AUDIO_EXTENSIONS)) : []);
+      bucket.pictures.push(media ? raw.map((f) => firstFile(imageRefs(f), IMAGE_EXTENSIONS)) : []);
     }
-    const audioCount = Object.keys(usedAudio).length;
+    const fileCount = Object.keys(used).length;
 
     const deckName = readDeckName(db);
     const tables: AnkiNoteTable[] = [];
-    for (const [mid, { rows, sounds, count }] of byType) {
+    for (const [mid, { rows, sounds, pictures, count }] of byType) {
       const info = types.get(mid);
       const width = Math.max(info?.fields.length ?? 0, ...rows.map((r) => r.length - 1));
       const columns = Array.from({ length: width }, (_, i) => info?.fields[i] || `Field ${i + 1}`);
@@ -272,8 +272,19 @@ export function readAnkiCollection(bytes: Uint8Array, hadMedia = false, media?: 
       const notesOut = [`${count.toLocaleString('en')} ${count === 1 ? 'note' : 'notes'} of type “${info?.name ?? 'Notes'}”.`];
       if (rows.length < count) notesOut.push(`Only the first ${rows.length.toLocaleString('en')} were read.`);
       const withAudio = sounds.filter((r) => r.some(Boolean)).length;
-      if (withAudio) notesOut.push(`${withAudio.toLocaleString('en')} ${withAudio === 1 ? 'note has' : 'notes have'} audio, which comes along with the words. Pictures are not imported.`);
-      else if (hadMedia) notesOut.push('Pictures and other media in the package are not imported; cards use text-to-speech.');
+      const withPictures = pictures.filter((r) => r.some(Boolean)).length;
+      const noteCount = (k: number) => `${k.toLocaleString('en')} ${k === 1 ? 'note' : 'notes'}`;
+      if (withAudio || withPictures) {
+        const what = [withAudio && `${noteCount(withAudio)} with audio`, withPictures && `${noteCount(withPictures)} with a picture`].filter(Boolean).join(' and ');
+        notesOut.push(`${what[0].toUpperCase()}${what.slice(1)}: the files come along with the words.`);
+      } else if (hadMedia) notesOut.push('The media in this package is not used by these notes, or is not audio or a picture we can show; cards use text-to-speech.');
+      /** Same shape as the rows: one entry per field, '' for tags. */
+      const shape = (m: string[][]) =>
+        m.map((r) => {
+          const f = r.slice(0, width);
+          while (f.length < width) f.push('');
+          return [...f, ''];
+        });
       tables.push({
         noteType: info?.name ?? 'Notes',
         count,
@@ -285,15 +296,8 @@ export function readAnkiCollection(bytes: Uint8Array, hadMedia = false, media?: 
           while (f.length < width) f.push('');
           return [...f, tags];
         }),
-        ...(withAudio
-          ? {
-              sounds: sounds.map((r) => {
-                const f = r.slice(0, width);
-                while (f.length < width) f.push('');
-                return [...f, ''];
-              }),
-            }
-          : {}),
+        ...(withAudio ? { sounds: shape(sounds) } : {}),
+        ...(withPictures ? { pictures: shape(pictures) } : {}),
         named: true,
         title: deckName,
         notes: notesOut,
@@ -302,7 +306,7 @@ export function readAnkiCollection(bytes: Uint8Array, hadMedia = false, media?: 
     }
     tables.sort((a, b) => b.count - a.count);
     if (!tables.length) throw new AnkiImportError('This Anki deck has no notes.');
-    return { deckName, tables, hadMedia, ...(audioCount ? { media: { files: usedAudio, compressed: media!.compressed } } : {}) };
+    return { deckName, tables, hadMedia, ...(fileCount ? { media: { files: used, compressed: media!.compressed } } : {}) };
   } finally {
     db.close();
   }

@@ -129,7 +129,11 @@ export function DocsPage() {
           <li>You get the code right away. Share it in your video or class.</li>
           <li>Open the deck to change rules, branding (logo, title, note, badge, color), words and settings. Learners get the changes on their next session.</li>
         </ol>
-        <p>Editing words keeps learner progress for every word whose term you did not change. You can also upload your own recording for a word.</p>
+        <p>
+          Editing words keeps learner progress for every word whose term you did not change. Under <b>Words → Audio and pictures</b> you can upload your own recording for a word, and a picture that
+          learners see with the meaning (when they meet the word, after each answer, and in reading and writing rounds). Photos are made smaller in your browser before they are sent, and the server
+          removes location, camera and other hidden details from every picture; only which way up the photo goes is kept.
+        </p>
 
         <h2 id="import">Import and export</h2>
         <p>
@@ -142,8 +146,9 @@ export function DocsPage() {
           </li>
           <li>
             <b>Anki decks</b> (<code>.apkg</code>), from any Anki version. Your browser unpacks the file and sends only the words to the server first, so even a large deck previews quickly. When notes
-            play a sound (<code>[sound:…]</code>), <b>Import the audio</b> is ticked: after you create the deck, only the recordings its words use are uploaded (MP3, M4A, OGG, WAV or WebM, up to 5 MB
-            each), and learners hear them instead of the device voice. Recordings count towards your account's upload space (500 MB unless the server says otherwise). Pictures are not imported.
+            play a sound (<code>[sound:…]</code>) or show a picture, the <b>Import the audio … and the pictures …</b> option is ticked: after you create the deck, only the files its words use are
+            uploaded (recordings in MP3, M4A, OGG, WAV or WebM up to 5 MB; pictures in PNG, JPEG, WebP or GIF up to 2 MB). Learners hear the recording instead of the device voice and see the picture
+            with the meaning. Files count towards your account's upload space (500 MB unless the server says otherwise).
           </li>
           <li>
             <b>Anki text exports</b> (“Notes in Plain Text”). Their <code>#separator</code>, <code>#columns</code> and <code>#tags column</code> lines are followed.

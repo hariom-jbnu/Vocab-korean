@@ -19,7 +19,7 @@ import { SKILL_MODES, type SkillMode, type User } from '../../core/types';
 import type { Container } from '../container';
 import { AuthError } from '../services/auth';
 import { DeckError, parseOrThrow } from '../services/decks';
-import { cardAudioSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
+import { cardMediaSchema, cardTextSchema, credentialsSchema, reportSchema, statusSchema } from './schemas';
 import { buildOpenApi } from './openapi';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../ports';
@@ -46,9 +46,9 @@ export const UPLOAD_BODY_LIMIT = 6 * 1024 * 1024;
 /** Anki collections (text only; the website leaves audio out before sending). */
 export const IMPORT_BODY_LIMIT = 64 * 1024 * 1024;
 const IMPORT_PATH = '/api/studio/import/anki';
-/** Imported audio arrives in batches; the website keeps each under 24 MB. */
-export const AUDIO_BATCH_BODY_LIMIT = 32 * 1024 * 1024;
-const AUDIO_PATH = '/api/studio/import/audio';
+/** Imported audio and pictures arrive in batches; the website keeps each under 24 MB. */
+export const MEDIA_BATCH_BODY_LIMIT = 32 * 1024 * 1024;
+const MEDIA_IMPORT_PATH = '/api/studio/import/media';
 
 /** Content Security Policy: only our own scripts; media and images may also be blob:/data: URLs. */
 export const CSP = {
@@ -139,11 +139,11 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   const jsonLimit = bodyLimit({ maxSize: JSON_BODY_LIMIT, onError: tooBig });
   const uploadLimit = bodyLimit({ maxSize: UPLOAD_BODY_LIMIT, onError: tooBig });
   const importLimit = bodyLimit({ maxSize: IMPORT_BODY_LIMIT, onError: (ctx) => ctx.json({ error: 'This Anki deck is too large to import (over 64 MB of text).' }, 413) });
-  const audioLimit = bodyLimit({ maxSize: AUDIO_BATCH_BODY_LIMIT, onError: (ctx) => ctx.json({ error: 'Too much audio in one request. Send fewer files at a time.' }, 413) });
+  const mediaLimit = bodyLimit({ maxSize: MEDIA_BATCH_BODY_LIMIT, onError: (ctx) => ctx.json({ error: 'Too many files in one request. Send fewer at a time.' }, 413) });
   app.use('/api/*', (ctx, next) => {
     if (ctx.req.path === '/api/media') return uploadLimit(ctx, next);
     if (ctx.req.path === IMPORT_PATH) return importLimit(ctx, next);
-    if (ctx.req.path === AUDIO_PATH) return audioLimit(ctx, next);
+    if (ctx.req.path === MEDIA_IMPORT_PATH) return mediaLimit(ctx, next);
     return jsonLimit(ctx, next);
   });
 
@@ -375,10 +375,12 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     return ctx.json({ cards: await c.decks.saveCardText(member(ctx), ctx.req.param('id'), body.text) });
   });
 
-  app.put('/api/studio/decks/:id/cards/:cardId/audio', async (ctx) => {
-    const body = parseOrThrow(cardAudioSchema, await ctx.req.json().catch(() => ({})));
-    return ctx.json({ cards: await c.decks.setCardAudio(member(ctx), ctx.req.param('id'), ctx.req.param('cardId'), body.mediaId ?? undefined) });
-  });
+  for (const kind of ['audio', 'image'] as const) {
+    app.put(`/api/studio/decks/:id/cards/:cardId/${kind}`, async (ctx) => {
+      const body = parseOrThrow(cardMediaSchema, await ctx.req.json().catch(() => ({})));
+      return ctx.json({ cards: await c.decks.setCardMedia(member(ctx), ctx.req.param('id'), ctx.req.param('cardId'), kind, body.mediaId ?? undefined) });
+    });
+  }
 
   app.get('/api/studio/decks/:id/export', async (ctx) => {
     const format = ctx.req.query('format') ?? 'csv';
@@ -398,12 +400,12 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     return ctx.json(await c.imports.readAnki(user, bytes, { hadMedia: ctx.req.query('media') === '1' }));
   });
 
-  /** A zip of audio files named as the deck refers to them; answers with media ids. */
-  app.post(AUDIO_PATH, async (ctx) => {
+  /** A zip of audio files and pictures named as the deck refers to them; answers with media ids. */
+  app.post(MEDIA_IMPORT_PATH, async (ctx) => {
     const user = member(ctx);
     const bytes = new Uint8Array(await ctx.req.arrayBuffer());
-    if (!bytes.length) return ctx.json({ error: 'No audio was sent.' }, 400);
-    return ctx.json(await c.imports.storeAudio(user, bytes));
+    if (!bytes.length) return ctx.json({ error: 'No files were sent.' }, 400);
+    return ctx.json(await c.imports.storeMedia(user, bytes));
   });
 
   app.patch('/api/studio/creator', async (ctx) => ctx.json({ creator: await c.decks.updateCreator(member(ctx), await ctx.req.json().catch(() => ({}))) }));

@@ -52,6 +52,7 @@ describe('OpenAPI document', () => {
     const deck = (doc.paths['/api/studio/decks'].post as { security?: unknown[] }).security;
     expect(deck).toEqual([{ session: [] }]);
     expect(Object.keys(doc.paths)).toContain('/api/studio/decks/{id}/cards/{cardId}/audio');
+    expect(Object.keys(doc.paths)).toContain('/api/studio/decks/{id}/cards/{cardId}/image');
     // Every operation says what it answers, including the shared 500.
     for (const [path, methods] of Object.entries(doc.paths))
       for (const [method, op] of Object.entries(methods as Record<string, { responses?: Record<string, unknown> }>)) {
