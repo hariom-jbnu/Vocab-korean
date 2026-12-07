@@ -253,7 +253,22 @@ export interface AccountStore {
 /* ---------------- Infrastructure ---------------- */
 
 /** Upkeep of the database itself: health check, pruning, backups. */
+/** Counts and sizes for the metrics endpoint. */
+export interface SiteStats {
+  guests: number;
+  members: number;
+  /** Sessions that have not expired. */
+  sessions: number;
+  decks: number;
+  cards: number;
+  openReports: number;
+  databaseBytes: number;
+  mediaBytes: number;
+}
+
 export interface MaintenanceStore {
+  /** Counts and sizes, for monitoring. */
+  stats(now: Date): Promise<SiteStats>;
   /** A cheap query that proves the database answers. Throws if it does not. */
   ping(): Promise<void>;
   /** Delete sessions that expired before `now`. Returns how many. */

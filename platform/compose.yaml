@@ -35,6 +35,9 @@ services:
       # First start only: false starts without the Korean 2000 library.
       IMPORT_KOREAN: ${IMPORT_KOREAN:-true}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # Turns on /metrics for Prometheus (at least 16 characters: openssl rand -hex 24).
+      # The monitoring profile below reads the same value.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     volumes:
       - vocab-data:/data
     # The app writes only to /data, so everything else can be read-only.
@@ -48,5 +51,36 @@ services:
     # Time to finish requests in flight and fold the database's WAL back in.
     stop_grace_period: 15s
 
+  # Optional monitoring: docker compose --profile monitoring up -d
+  # Prometheus on http://localhost:9090 scrapes the app and evaluates
+  # docker/monitoring/alerts.yml. Needs METRICS_TOKEN set (in .env).
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    depends_on: [app]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./docker/monitoring:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    # The token comes in as a file (Compose writes it into the container, so the
+    # root file system cannot be read-only here; Prometheus writes only to its volume).
+    secrets:
+      - metrics_token
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  metrics_token:
+    environment: METRICS_TOKEN
+
 volumes:
   vocab-data:
+  prometheus-data:

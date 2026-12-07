@@ -43,7 +43,7 @@ npm run backup -- --list
 npm run restore -- .data/backups/vocab-<time>.db   # stop the server first
 ```
 
-Health checks: `GET /api/health` (the process answers, with the version) and `GET /api/ready` (the database answers too; 503 if not).
+Health checks: `GET /api/health` (the process answers, with the version) and `GET /api/ready` (the database answers too; 503 if not). With `METRICS_TOKEN` set, `GET /metrics` serves Prometheus metrics to callers sending it as a Bearer token (see Monitoring under Run with Docker).
 
 If `npm install` fails on `better-sqlite3`, install build tools once: `sudo apt install build-essential python3`, then run `npm install` again.
 
@@ -70,7 +70,16 @@ docker compose exec app node dist/server/admin.js promote <your username>
 | `SEED_DEMO` | `false` | Add the sample accounts and decks instead (`demo`/`demo1234` is an admin: only for trying it out) |
 | `VOCAB_PORT` | `8787` | Port on this computer (compose only) |
 
-`PUBLIC_URL`, `BASE_DOMAIN`, `TRUST_PROXY`, `LOG_LEVEL` and `BACKUP_KEEP` pass through to the app (see Settings); set them in the shell or in `platform/.env`.
+`PUBLIC_URL`, `BASE_DOMAIN`, `TRUST_PROXY`, `LOG_LEVEL`, `BACKUP_KEEP` and `METRICS_TOKEN` pass through to the app (see Settings); set them in the shell or in `platform/.env`.
+
+**Monitoring (optional)**
+
+```bash
+echo "METRICS_TOKEN=$(openssl rand -hex 24)" >> .env
+docker compose --profile monitoring up -d     # Prometheus on http://localhost:9090
+```
+
+Prometheus scrapes `/metrics` every 30 s with the token and evaluates `docker/monitoring/alerts.yml`: site down, more than 2 % server errors, slow API (p95 over 0.5 s), no backup in 2 days, housekeeping stuck, a burst of failed sign-ins, a busy event loop. The rules have tests (`promtool test rules docker/monitoring/alerts.test.yml`, run in CI). On a fresh install the backup alert fires after an hour until backups are scheduled, which is the point. Add an Alertmanager to get e-mail or chat messages; Grafana can read the same Prometheus.
 
 **Backups and restores**
 
@@ -170,6 +179,7 @@ All optional. Copy `.env.example` to `.env` to change them. They are checked whe
 | `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For` (only behind your own proxy) |
 | `BACKUP_DIR`, `BACKUP_KEEP` | `.data/backups`, `14` | Where `npm run backup` writes, and how many copies it keeps |
 | `HOUSEKEEPING_MINUTES` | `60` | How often expired sessions and old rate-limit rows are pruned |
+| `METRICS_TOKEN` | (none) | Turns on Prometheus metrics at `/metrics` for callers sending it as a Bearer token (16+ characters) |
 | `MEDIA_QUOTA_MB` | `500` | Upload space per account (audio imported from Anki counts towards it) |
 | `GOOGLE_PROVIDER` | `mock` | Pretend-Google page locally |
 
@@ -191,6 +201,7 @@ Every route is described in an OpenAPI 3.1 document at `/api/openapi.json` (impo
 - **Uploads**: typed by their bytes, never by name or the browser's claim; pictures lose EXIF/XMP (GPS, camera) on the server, keeping only orientation.
 - **Fast first visit on phones**: pages other than home, deck and practice load on demand, the practice code loads while the deck page is read, scripts are brotli-compressed at build time, the page carries the site settings, and a deck link fetches the deck while the scripts load. First-load JavaScript is 82 KB brotli (was 143 KB gzip, the whole site in one file); on Slow 4G with a 4x slower CPU the home page shows in about 1.3 s (was 1.7 s). A size budget in CI keeps it there.
 - **Account security**: new passwords are checked against the most common passwords and the username, name and site name (NIST SP 800-63B, no composition rules); changing the password needs the current one and signs out every other device; the account page lists signed-in devices by a coarse label and can sign them out.
+- **Monitoring**: Prometheus metrics at `/metrics` behind a token (requests by route pattern and status with durations, answers, sign-ins, accounts, storage, last backup and housekeeping, Node process), an optional Prometheus in `compose.yaml` with seven tested alert rules.
 - **Phones first**: no page scrolls sideways at 375 px, a Menu button holds the header links, and every control is at least 44 px to tap (24 px on the laptop layout, WCAG 2.2); a browser test checks every page at both widths, and axe runs its WCAG 2.2 AA rules in every browser test.
 - **Forgotten passwords**: an admin makes a one-time link (Admin page, or `npm run admin -- reset-link`) and hands it over; the learner chooses a new password, every device is signed out. The secret travels after `#`, is stored only as a hash, works once within 24 hours (OWASP Forgot Password Cheat Sheet).
 - **Your data**: every learner (guests too) can download everything stored about them as one JSON file (`GET /api/me/export`) and delete their account with all it owns (`DELETE /api/me`, confirmed with the account name and password, in one transaction). On shared devices, answers still waiting to be sent belong to the account that gave them and are never sent under another.

@@ -179,3 +179,17 @@ describe('changing the name', () => {
     expect((await guest('PATCH', '/api/me', { displayName: 'Me' })).status).toBe(401);
   });
 });
+
+describe('sessions when access changes', () => {
+  it('ends the guest session when the guest signs up, so the old token cannot be reused', async () => {
+    const b = browser();
+    expect((await b('POST', '/api/auth/guest')).status).toBe(200);
+    const guestCookie = b.cookie();
+    expect((await b('POST', '/api/auth/register', { username: 'mina', password: 'kimchi stew on fridays' })).status).toBe(200);
+    expect(b.cookie()).not.toBe(guestCookie);
+
+    const replay = await app.request('/api/me', { headers: { Cookie: guestCookie } });
+    expect(((await replay.json()) as { user: unknown }).user).toBeNull();
+    expect((await b('GET', '/api/me/sessions')).json.sessions).toHaveLength(1);
+  });
+});

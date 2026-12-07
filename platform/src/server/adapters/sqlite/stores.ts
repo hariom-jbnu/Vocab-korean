@@ -600,6 +600,26 @@ export function sqliteMaintenance(db: Db, sqlite: Sqlite): MaintenanceStore {
     async ping() {
       sqlite.prepare('select 1').get();
     },
+    async stats(now) {
+      const one = (query: string, ...params: unknown[]) =>
+        Number(
+          (sqlite
+            .prepare(query)
+            .pluck()
+            .get(...params) as number | null) ?? 0,
+        );
+      const kinds = sqlite.prepare('select kind, count(*) as n from users group by kind').all() as { kind: string; n: number }[];
+      return {
+        guests: kinds.find((k) => k.kind === 'guest')?.n ?? 0,
+        members: kinds.find((k) => k.kind === 'member')?.n ?? 0,
+        sessions: one('select count(*) from sessions where expires_at > ?', now.getTime()),
+        decks: one('select count(*) from decks'),
+        cards: one('select count(*) from cards'),
+        openReports: one("select count(*) from reports where status = 'open'"),
+        databaseBytes: one('select page_count * page_size from pragma_page_count(), pragma_page_size()'),
+        mediaBytes: one('select coalesce(sum(size), 0) from media'),
+      };
+    },
     async pruneExpiredSessions(at) {
       return db.delete(t.sessions).where(lt(t.sessions.expiresAt, at.getTime())).run().changes;
     },

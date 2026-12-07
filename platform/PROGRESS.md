@@ -39,8 +39,28 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 17 | First load on phones: code splitting, build-time brotli, settings in the page, deck preload, size budget in CI | done |
 | 18 | Forgotten passwords: admin-made one-time reset links (Admin page and command line), labelled sign-in form | done |
 | 19 | Phones: no sideways scrolling, a Menu button for the header, 44 px tap targets, WCAG 2.2 checks in every browser test | done |
+| 20 | Monitoring: Prometheus metrics behind a token, optional Prometheus with tested alert rules; previous session ends on sign-in | done |
 
 ## Log
+
+### Cycle 20: know when something goes wrong (done)
+
+**Audit**
+- Only logs and health checks: no error rates, no slow-route view, no growth numbers, nothing to alert on, and no way to notice that backups had stopped.
+
+**Research** (RESEARCH.md §15): RED method and golden signals, Prometheus naming and cardinality, prom-client vs `@hono/prometheus` vs OpenTelemetry, token access, alert thresholds.
+
+**Changed**
+- `src/server/metrics.ts`: request counter and duration histogram by method, route pattern and status; `vocab_answers_total{skill}`; `vocab_auth_events_total{event}`; `vocab_build_info`; state gauges read when scraped (accounts by kind, sessions, decks, words, open reports, database and upload bytes, last backup and last housekeeping times); Node process metrics in the server.
+- `GET /metrics` only when `METRICS_TOKEN` (16+ characters) is set, for `Authorization: Bearer <token>`; `no-store`; in the OpenAPI document. Authorization headers are redacted from logs.
+- `docker/monitoring/`: `prometheus.yml` (token from a file), `alerts.yml` (7 rules with what-to-do descriptions), `alerts.test.yml` (promtool unit tests). `compose.yaml` has a `monitoring` profile that runs Prometheus 3.16 with the token as a secret.
+- CI: `promtool check config` and `promtool test rules`; the Docker smoke test checks that metrics need the token and contain requests, the sign-up, process metrics and the backup time.
+- Security fix: signing in or up ends the browser's previous session, so a guest's token no longer stays valid for the account it became.
+
+**Verified**
+- 9 new unit tests (metrics: off without a token, 401 with a wrong one, route patterns not paths, answers counted once, account events, state gauges, backup and housekeeping times, valid text format; config; the old guest session ends). 256 unit tests pass.
+- Locally: Docker image builds, the smoke test passes, and `docker compose --profile monitoring up` shows the app target up and all 7 rules healthy in Prometheus.
+
 
 ### Cycle 19: every page works on a phone (done)
 

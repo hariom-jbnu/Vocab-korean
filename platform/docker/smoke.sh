@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test for the Docker image, the way it runs for real (read-only root,
 # no capabilities, data in a volume): first start, health check, sign-up,
-# admin command, backup, restart, clean stop and restore.
+# admin command, backup, metrics, restart, clean stop and restore.
 #
 #   platform/docker/smoke.sh [image]        default image: vocab-platform:local
 set -euo pipefail
@@ -13,6 +13,7 @@ VOLUME2="vocab-smoke-new-$$"
 PORT="${SMOKE_PORT:-8795}"
 BASE="http://127.0.0.1:$PORT"
 JAR="$(mktemp)"
+METRICS_TOKEN="smoke-metrics-token-$$-0123456789"
 COPY_DIR="$(mktemp -d)"
 
 cleanup() {
@@ -53,7 +54,7 @@ api() { curl -fsS -b "$JAR" -c "$JAR" -H 'Content-Type: application/json' -H "Or
 has() { grep -q -- "$2" <<<"$1"; }
 
 step "first start: database created, Korean library imported"
-run_app
+run_app -e METRICS_TOKEN="$METRICS_TOKEN"
 wait_ready
 has "$(docker logs "$NAME" 2>&1)" "Imported 2000 Korean words" || fail "Korean library was not imported"
 wait_healthy
@@ -77,6 +78,15 @@ BACKUP_OUT="$(docker exec "$NAME" node dist/server/backup.js)"
 echo "$BACKUP_OUT"
 BACKUP_FILE="$(echo "$BACKUP_OUT" | sed -n 's/^Backup written: \(.*\) (.*/\1/p')"
 [ -n "$BACKUP_FILE" ] || fail "no backup file"
+
+step "metrics: token required; requests, backup time and process metrics present"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/metrics")" = 401 ] || fail "metrics answered without the token"
+METRICS="$(curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" "$BASE/metrics")" || fail "metrics with the token failed"
+has "$METRICS" '^vocab_build_info{' || fail "no build info in metrics"
+has "$METRICS" '^http_requests_total{method="POST",route="/api/auth/register",status="200"} 1' || fail "sign-up request not counted"
+has "$METRICS" '^vocab_auth_events_total{event="sign_up"} 1' || fail "sign-up event not counted"
+has "$METRICS" '^process_cpu_seconds_total ' || fail "no process metrics"
+grep -Eq '^vocab_backup_last_success_timestamp_seconds [1-9]' <<<"$METRICS" || fail "backup time missing from metrics"
 
 step "restart keeps data and does not import again"
 docker restart "$NAME" >/dev/null

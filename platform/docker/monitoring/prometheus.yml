@@ -1,0 +1,23 @@
+# Prometheus for the Vocab platform: scrapes the app and evaluates alerts.yml.
+#
+#   METRICS_TOKEN=$(openssl rand -hex 24) docker compose --profile monitoring up -d
+#   open http://localhost:9090/alerts
+#
+# Put METRICS_TOKEN in platform/.env so the app and Prometheus share it. To get
+# alert e-mails or chat messages, add an Alertmanager (see the manual).
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: vocab
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      # Mounted by compose.yaml from METRICS_TOKEN.
+      credentials_file: /run/secrets/metrics_token
+    static_configs:
+      - targets: ['app:8787']

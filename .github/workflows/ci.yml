@@ -80,3 +80,9 @@ jobs:
       - name: Compose file is valid
         working-directory: platform
         run: docker compose config --quiet
+      - name: Monitoring config is valid and the alert rules pass their tests (promtool)
+        working-directory: platform/docker/monitoring
+        run: |
+          echo ci-placeholder-token-0123456789 > "$RUNNER_TEMP/metrics_token"
+          docker run --rm -v "$PWD:/m:ro" -v "$RUNNER_TEMP/metrics_token:/run/secrets/metrics_token:ro" -w /m --entrypoint promtool prom/prometheus:v3.16.0 check config prometheus.yml
+          docker run --rm -v "$PWD:/m:ro" -w /m --entrypoint promtool prom/prometheus:v3.16.0 test rules alerts.test.yml

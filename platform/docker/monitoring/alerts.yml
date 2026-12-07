@@ -1,0 +1,74 @@
+# Alert rules for the Vocab platform. Thresholds suit a small school or
+# classroom install; change them to taste. Tested by alerts.test.yml:
+#   promtool test rules alerts.test.yml
+groups:
+  - name: vocab
+    rules:
+      - alert: VocabDown
+        expr: up{job="vocab"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The Vocab site is not answering
+          description: '{{ $labels.instance }} has not answered Prometheus for 2 minutes. Check `docker compose ps` and `docker compose logs app`.'
+
+      - alert: VocabServerErrors
+        expr: |
+          sum by (job) (rate(http_requests_total{job="vocab",status=~"5.."}[5m]))
+            / sum by (job) (rate(http_requests_total{job="vocab"}[5m])) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 2 % of requests fail on the server
+          description: 'Server errors are {{ $value | humanizePercentage }} of requests. Error log lines carry a requestId; search the logs for "request failed".'
+
+      - alert: VocabSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="vocab",route=~"/api/.*",route!~"/api/studio/import/.*"}[10m]))
+          ) > 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: API answers are slow
+          description: '95 % of API requests take up to {{ $value | humanizeDuration }} (imports excluded). Look for a busy disk or a very large deck.'
+
+      - alert: VocabBackupMissing
+        expr: time() - vocab_backup_last_success_timestamp_seconds{job="vocab"} > 2 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: No database backup in 2 days
+          description: 'Schedule `docker compose exec app node dist/server/backup.js` daily (cron or a systemd timer) and copy the backups off the server.'
+
+      - alert: VocabHousekeepingStuck
+        expr: |
+          (time() - vocab_housekeeping_last_success_timestamp_seconds{job="vocab"} > 3 * 3600)
+            and on (instance) (time() - process_start_time_seconds{job="vocab"} > 3 * 3600)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Housekeeping has not finished in 3 hours
+          description: 'Expired sessions and unused uploads are not being cleaned up. Look for "housekeeping failed" in the logs; HOUSEKEEPING_MINUTES=0 turns it off on purpose.'
+
+      - alert: VocabManyFailedSignIns
+        expr: increase(vocab_auth_events_total{job="vocab",event="sign_in_failed"}[15m]) > 50
+        labels:
+          severity: warning
+        annotations:
+          summary: Many failed sign-ins
+          description: '{{ $value | humanize }} failed sign-ins in 15 minutes: someone may be guessing passwords. Rate limits slow each address down; check the logs for the addresses.'
+
+      - alert: VocabEventLoopLag
+        expr: nodejs_eventloop_lag_p99_seconds{job="vocab"} > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The server is busy
+          description: 'The Node event loop lags {{ $value | humanizeDuration }} (p99): every request waits. A large import or too little CPU are the usual causes.'

@@ -40,7 +40,14 @@ function start() {
     log,
   });
   if (config.googleProvider === 'google') log.warn('GOOGLE_PROVIDER=google: the real Google adapter is not built yet, so the local pretend-Google page is used.');
-  const app = createApp(container, { secureCookies: config.secureCookies, trustProxy: config.trustProxy, publicUrl: config.publicUrl });
+  const app = createApp(container, {
+    secureCookies: config.secureCookies,
+    trustProxy: config.trustProxy,
+    publicUrl: config.publicUrl,
+    metricsToken: config.metricsToken,
+    processMetrics: true,
+  });
+  if (config.metricsToken) log.info('metrics on at /metrics (Bearer token)');
 
   if (config.production) {
     const index = join(WEB_DIR, 'index.html');

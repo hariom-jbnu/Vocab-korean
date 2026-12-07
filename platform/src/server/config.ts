@@ -32,7 +32,14 @@ const envSchema = z.object({
   BACKUP_DIR: z.string().min(1).optional(),
   BACKUP_KEEP: z.coerce.number().int().min(1).max(1000).default(14),
   MEDIA_QUOTA_MB: z.coerce.number().int().min(1).max(1_000_000).default(500),
-  HOUSEKEEPING_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(60),
+  HOUSEKEEPING_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60)
+    .default(60),
+  /** Turns on GET /metrics for callers sending it as a Bearer token. */
+  METRICS_TOKEN: z.string().min(16, 'METRICS_TOKEN must be at least 16 characters (try: openssl rand -hex 24).').optional(),
 });
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -60,6 +67,8 @@ export interface Config {
   secureCookies: boolean;
   /** How often to prune expired sessions and old rate-limit rows. 0 turns it off. */
   housekeepingMinutes: number;
+  /** Bearer token for GET /metrics; unset turns metrics off. */
+  metricsToken?: string;
 }
 
 export class ConfigError extends Error {
@@ -98,5 +107,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: e.TRUST_PROXY,
     secureCookies: e.SECURE_COOKIES ?? !!e.PUBLIC_URL?.startsWith('https://'),
     housekeepingMinutes: e.HOUSEKEEPING_MINUTES,
+    metricsToken: e.METRICS_TOKEN,
   };
 }

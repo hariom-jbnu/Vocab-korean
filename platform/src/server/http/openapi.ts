@@ -41,6 +41,16 @@ export const ROUTES: RouteDoc[] = [
   { method: 'get', path: '/api/ready', tag: 'System', summary: 'Readiness: the database answers too', access: 'anyone', responses: { 503: 'The database is not reachable.' } },
   { method: 'get', path: '/api/config', tag: 'System', summary: 'Settings the website needs (base domain, sign-in provider, creator subdomain)', access: 'anyone' },
   { method: 'get', path: '/api/openapi.json', tag: 'System', summary: 'This document', access: 'anyone' },
+  {
+    method: 'get',
+    path: '/metrics',
+    tag: 'System',
+    summary: 'Prometheus metrics for the operator',
+    description:
+      'Prometheus text format: requests by route pattern and status with durations, answers by skill, account events, accounts, sessions, decks, words, open reports, database and upload sizes, last backup and housekeeping times, and Node process metrics. Only when the server has METRICS_TOKEN set, for callers sending `Authorization: Bearer <token>`; no session is used.',
+    access: 'anyone',
+    responses: { 401: 'The Bearer token is missing or wrong.', 404: 'Metrics are off (METRICS_TOKEN is not set).' },
+  },
 
   // Accounts
   { method: 'get', path: '/api/me', tag: 'Accounts', summary: 'The signed-in user and their creator page, or nulls', access: 'anyone' },

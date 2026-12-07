@@ -26,6 +26,7 @@ export interface HousekeepingResult {
 
 export function createHousekeeping(deps: { maintenance: MaintenanceStore; media: MediaStore; log: Logger; clock?: () => Date }) {
   const { maintenance, media, log, clock = () => new Date() } = deps;
+  let lastSuccessAt: Date | null = null;
 
   async function run(): Promise<HousekeepingResult> {
     const now = clock();
@@ -37,6 +38,7 @@ export function createHousekeeping(deps: { maintenance: MaintenanceStore; media:
     if (orphans.length) log.info({ files: orphans.length }, 'removed uploads nothing uses');
     await maintenance.checkpoint();
     log.debug({ sessions, rateEvents, resetLinks, media: orphans.length }, 'housekeeping done');
+    lastSuccessAt = clock();
     return { sessions, rateEvents, resetLinks, media: orphans.length };
   }
 
@@ -49,7 +51,7 @@ export function createHousekeeping(deps: { maintenance: MaintenanceStore; media:
     return () => clearInterval(timer);
   }
 
-  return { run, start };
+  return { run, start, lastSuccessAt: () => lastSuccessAt };
 }
 
 export type Housekeeping = ReturnType<typeof createHousekeeping>;

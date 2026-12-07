@@ -14,7 +14,20 @@ export interface LoggerOptions {
 }
 
 /** Paths that must never reach a log line. */
-export const REDACT_PATHS = ['password', '*.password', 'token', '*.token', 'headers.cookie', '*.headers.cookie', 'passwordHash', '*.passwordHash'];
+export const REDACT_PATHS = [
+  'password',
+  '*.password',
+  'token',
+  '*.token',
+  'headers.cookie',
+  '*.headers.cookie',
+  'headers.authorization',
+  '*.headers.authorization',
+  'passwordHash',
+  '*.passwordHash',
+  'metricsToken',
+  '*.metricsToken',
+];
 
 /**
  * pino-pretty is a development package: production installs (Docker,

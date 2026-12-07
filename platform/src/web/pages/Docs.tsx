@@ -485,6 +485,20 @@ docker compose up -d`}</code>
           <code>compose.yaml</code>. For a public site, put a reverse proxy such as Caddy in front for https, and set <code>PUBLIC_URL</code>, <code>BASE_DOMAIN</code> and{' '}
           <code>TRUST_PROXY=true</code>.
         </p>
+        <p>
+          To know when something goes wrong, turn on metrics and start the bundled Prometheus. It checks the site every 30 seconds and raises an alert when the site is down, more than 2 % of requests
+          fail, the API gets slow, there has been no backup for 2 days, housekeeping stops, or many sign-ins fail at once:
+        </p>
+        <pre>
+          <code>{`echo "METRICS_TOKEN=$(openssl rand -hex 24)" >> .env
+docker compose --profile monitoring up -d
+# alerts: http://localhost:9090/alerts`}</code>
+        </pre>
+        <p>
+          The metrics (<code>/metrics</code>, only with the token) count requests by route and status with their times, answers by skill and sign-ins, and show accounts, decks, words, storage and when
+          the last backup ran. They never contain names, deck codes or anything a learner typed. The rules are in <code>docker/monitoring/alerts.yml</code>; add an Alertmanager to get them by e-mail
+          or chat.
+        </p>
 
         <h2 id="scaling">Going to production</h2>
         <p>The code is split so storage can move to the cloud without touching the learning logic:</p>

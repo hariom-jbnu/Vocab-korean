@@ -27,6 +27,7 @@ import { buildOpenApi } from './openapi';
 import { ModerationError } from '../services/moderation';
 import { MediaRejectedError } from '../ports';
 import { APP_VERSION } from '../version';
+import { createMetrics, tokenMatches } from '../metrics';
 
 export const SESSION_COOKIE = 'vp_session';
 const STATE_COOKIE = 'vp_oauth_state';
@@ -40,6 +41,10 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** The public address (e.g. https://vocab.example.com), also accepted as a form origin behind a proxy. */
   publicUrl?: string;
+  /** Serve Prometheus metrics at /metrics to callers sending this as a Bearer token. Unset: /metrics is not found. */
+  metricsToken?: string;
+  /** Add Node process metrics (memory, CPU, event loop). The server turns this on; tests leave it off. */
+  processMetrics?: boolean;
 }
 
 /** JSON bodies: a 2,000-card deck with examples in Korean and Hindi is about 1 to 2 MB. */
@@ -71,10 +76,25 @@ export const CSP = {
 export function createApp(c: Container, opts: AppOptions = {}) {
   const app = new Hono<Env>();
   const log = c.log;
+  const metrics = createMetrics({
+    version: APP_VERSION,
+    processMetrics: opts.processMetrics,
+    stats: {
+      site: () => c.maintenance.stats(new Date()),
+      lastBackupAt: async () => {
+        const newest = (await c.backups.list())[0];
+        return newest ? new Date(newest.createdAt) : null;
+      },
+      lastHousekeepingAt: () => c.housekeeping.lastSuccessAt(),
+    },
+  });
   const publicOrigin = opts.publicUrl ? new URL(opts.publicUrl).origin : undefined;
 
   /** Hand the browser its session cookie, and note which kind of device it is (for "Signed-in devices"). */
   const setSession = async (ctx: Context<Env>, token: string, expiresAt: Date) => {
+    // The session this browser had (a guest's, before signing up or in) ends, so its token cannot be reused (OWASP: renew the session when access changes).
+    const previous = getCookie(ctx, SESSION_COOKIE);
+    if (previous && previous !== token) await c.auth.logout(previous);
     setCookie(ctx, SESSION_COOKIE, token, { httpOnly: true, sameSite: 'Lax', path: '/', expires: expiresAt, secure: !!opts.secureCookies });
     await c.auth.labelSession(token, deviceLabel(ctx.req.header('user-agent')));
   };
@@ -99,6 +119,8 @@ export function createApp(c: Container, opts: AppOptions = {}) {
 
   // Every request gets an id (or keeps a sane one from the caller); it is sent back and logged.
   app.use('*', requestId({ generator: () => randomUUID() }));
+  // Count and time every request (see metrics.ts).
+  app.use('*', metrics.middleware);
 
   // One log line per request: method, path, status, time.
   app.use('*', async (ctx, next) => {
@@ -107,7 +129,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const status = ctx.res.status;
     const line = { reqId: ctx.get('requestId'), method: ctx.req.method, path: ctx.req.path, status, ms: Math.round(performance.now() - started) };
     if (status >= 500) log.error(line, 'request failed');
-    else if (ctx.req.path === '/api/health' || ctx.req.path === '/api/ready') log.debug(line, 'request');
+    else if (ctx.req.path === '/api/health' || ctx.req.path === '/api/ready' || ctx.req.path === '/metrics') log.debug(line, 'request');
     else log.info(line, 'request');
   });
 
@@ -160,6 +182,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const s = await c.auth.startGuest();
     await setSession(ctx, s.token, s.expiresAt);
     ctx.set('user', s.user);
+    metrics.authEvent('guest_started');
     return s.user;
   }
 
@@ -195,6 +218,20 @@ export function createApp(c: Container, opts: AppOptions = {}) {
   });
 
   const startedAt = Date.now();
+
+  /**
+   * Prometheus metrics for the operator. Off unless METRICS_TOKEN is set; then
+   * only callers sending it as a Bearer token get them.
+   */
+  app.get('/metrics', async (ctx) => {
+    if (!opts.metricsToken) return ctx.json({ error: 'Not found.' }, 404);
+    const given = /^Bearer\s+(\S+)$/i.exec(ctx.req.header('authorization') ?? '')?.[1];
+    if (!tokenMatches(given, opts.metricsToken)) {
+      ctx.header('WWW-Authenticate', 'Bearer realm="metrics"');
+      return ctx.json({ error: 'Send the metrics token as a Bearer token.' }, 401);
+    }
+    return ctx.body(await metrics.render(), 200, { 'Content-Type': metrics.contentType, 'Cache-Control': 'no-store' });
+  });
 
   /** Liveness: the process answers. */
   app.get('/api/health', (ctx) => ctx.json({ ok: true, version: APP_VERSION, uptimeS: Math.round((Date.now() - startedAt) / 1000) }));
@@ -267,6 +304,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
     const body = parseOrThrow(passwordChangeSchema, await ctx.req.json().catch(() => ({})));
     const { session, ended } = await c.auth.changePassword(user, body);
+    metrics.authEvent('password_changed');
     await setSession(ctx, session.token, session.expiresAt);
     return ctx.json({ user: session.user, ended });
   });
@@ -296,6 +334,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const user = ctx.get('user');
     if (!user) throw new HTTPException(401, { message: 'Nothing is stored for this browser yet.' });
     const { files } = await c.account.deleteAccount(user, await ctx.req.json().catch(() => ({})));
+    metrics.authEvent('account_deleted');
     deleteCookie(ctx, SESSION_COOKIE, { path: '/' });
     return ctx.json({ ok: true, files });
   });
@@ -310,6 +349,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many sign-ups from here. Try again later.' });
     const body = parseOrThrow(credentialsSchema, await ctx.req.json().catch(() => ({})));
     const s = await c.auth.register(body, ctx.get('user')?.id);
+    metrics.authEvent('sign_up');
     await setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
   });
@@ -318,7 +358,11 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     const limit = await c.limiter.hit(`login:${clientKey(ctx)}`, 30, 15 * 60 * 1000);
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
     const body = parseOrThrow(credentialsSchema, await ctx.req.json().catch(() => ({})));
-    const s = await c.auth.login(body, ctx.get('user')?.id);
+    const s = await c.auth.login(body, ctx.get('user')?.id).catch((err: unknown) => {
+      if (err instanceof AuthError && err.status === 401) metrics.authEvent('sign_in_failed');
+      throw err;
+    });
+    metrics.authEvent('sign_in');
     await setSession(ctx, s.token, s.expiresAt);
     return ctx.json({ user: s.user });
   });
@@ -340,6 +384,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     if (!limit.ok) throw new HTTPException(429, { message: 'Too many tries. Wait a few minutes.' });
     const body = parseOrThrow(resetPasswordSchema, await ctx.req.json().catch(() => ({})));
     const done = await c.recovery.redeem(body.token, body.password);
+    metrics.authEvent('password_reset');
     // If this browser was signed in to that account, its session has just ended too.
     const token = getCookie(ctx, SESSION_COOKIE);
     if (token && ctx.get('user')?.username === done.username) deleteCookie(ctx, SESSION_COOKIE, { path: '/' });
@@ -369,6 +414,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
       throw new HTTPException(400, { message: e.message });
     });
     const s = await c.auth.signInWithGoogle(profile, ctx.get('user')?.id);
+    metrics.authEvent('google_sign_in');
     await setSession(ctx, s.token, s.expiresAt);
     return ctx.redirect(safeNext(decodeURIComponent(expected.split('.')[1] ?? '')));
   }
@@ -419,6 +465,7 @@ export function createApp(c: Container, opts: AppOptions = {}) {
     if (forUser !== undefined && forUser !== ctx.get('user')?.id) return ctx.json({ error: 'This answer belongs to another account.', code: 'other-account' }, 409);
     const user = await userOrGuest(ctx);
     const { state, duplicate, leech } = await c.progress.recordAnswer(user, body);
+    if (!duplicate) metrics.answer((body as { skill: string }).skill);
     return ctx.json({ state, duplicate, leech });
   });
 
