@@ -33,8 +33,30 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 10 | Korean extras: auto romanization, jamo-level typing feedback | done |
 | 11 | Dependency security: patched static-file advisory, audit in CI, Dependabot | done |
 | 13 | Pictures on words: shown in practice, editor upload, Anki import, metadata stripped from every upload | done |
+| 14 | Installable app and offline practice: service worker, Save for offline, offline notice, update prompt | done |
 
 ## Log
+
+### Cycle 14: installable app and offline practice (done)
+
+**Audit**
+- Answers already survived a dropped connection (outbox, cycle 4), but nothing else did: without a network the site would not open, and a deck, its progress, recordings and pictures could not load. Learners practise on phones, often on the move.
+
+**Research** (RESEARCH.md §9)
+- vite-plugin-pwa 2.0 + Workbox 7.4 over a hand-written worker: proven, generates the precache list per build, handles revisioning and audio byte ranges. Compatible with Vite 7 and our CSP without changes.
+
+**Changed**
+- **Installable**: web app manifest, icons (192/512, maskable, Apple touch) rendered from one SVG by `scripts/make-icons.mjs`, theme colour; the favicon is now a file instead of an inline data URL.
+- **Service worker** (production builds): precaches the site; decks and learner data network first (5 s), recordings and pictures cache first with range requests. `sw.js`, the manifest and `index.html` are served `no-cache`.
+- **Save for offline** on each deck page: keeps the words, progress for all four skills, every recording and picture (4 at a time, with a counter), plus who is signed in. "Saved on this device" on the home page lists saved decks; Update and Remove (files shared with another saved deck are kept).
+- **Offline notice** under the top bar, and **"A new version is ready · Reload"** instead of reloading under a learner mid-session.
+- **Shared devices**: when the signed-in account changes, the cached identity and progress are dropped.
+- Buttons no longer animate opacity: a button that turned enabled was caught half-faded by the accessibility check (a real flicker, and a flaky test).
+
+**Tested**
+- 206 unit tests. 22 browser tests, 3 runs in a row: a deck with a picture is saved, the network is cut, the home page comes from the service worker, the deck opens and its picture decodes from the device, answers wait in the outbox and are sent when the network returns; Remove empties the media cache. The manifest, its icons and the `no-cache` headers are checked.
+
+**Left for later**: answers given offline are not applied to the cached progress until they reach the server (a second offline session may repeat a word); background sync for the outbox; "Save for offline" for a creator's whole page.
 
 ### Cycle 13: pictures on words, and private uploads (done)
 

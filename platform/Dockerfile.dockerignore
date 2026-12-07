@@ -7,6 +7,7 @@
 !platform/tsconfig.json
 !platform/vite.config.ts
 !platform/index.html
+!platform/public
 !platform/src
 !platform/scripts
 !platform/drizzle

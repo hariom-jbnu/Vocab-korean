@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { codeProblem, normalizeCode } from '../../core/code';
 import { api, langName, type CreatorPageData, type DashboardData } from '../api';
 import { ErrorNote } from '../components/ui';
+import { SavedDeckList } from '../offline/SaveOffline';
 
 export function HomePage() {
   const [code, setCode] = useState('');
@@ -73,6 +74,7 @@ export function HomePage() {
           <ErrorNote error={error} />
         </div>
       </section>
+      <SavedDeckList className="mx-auto max-w-xl" />
 
       {korean && koreanMain && (
         <section aria-labelledby="korean-library">

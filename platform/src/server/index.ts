@@ -47,6 +47,8 @@ function start() {
     }
     // Hashed file names never change, so browsers may cache them for a year.
     app.use('/assets/*', serveStatic({ root: WEB_DIR, onFound: (_path, ctx) => ctx.header('Cache-Control', 'public, max-age=31536000, immutable') }));
+    // The service worker, its manifest and the page itself must be checked on every visit, or an update never arrives.
+    for (const path of ['/sw.js', '/manifest.webmanifest', '/index.html']) app.use(path, serveStatic({ root: WEB_DIR, onFound: (_path, ctx) => ctx.header('Cache-Control', 'no-cache') }));
     app.use('*', serveStatic({ root: WEB_DIR }));
     // Any other page is handled by the website's router.
     const html = readFileSync(index, 'utf8');

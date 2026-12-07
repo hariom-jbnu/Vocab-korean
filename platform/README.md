@@ -15,7 +15,7 @@ npm run seed      # sample decks and accounts (safe to run again)
 npm run dev       # API on :8787 + website on :5173
 ```
 
-Open **http://localhost:5173**.
+Open **http://localhost:5173**. (The offline service worker is only built into production builds: try it with `npm run build && npm start` on http://localhost:8787.)
 
 | Sample | |
 |---|---|
@@ -184,6 +184,8 @@ Every route is described in an OpenAPI 3.1 document at `/api/openapi.json` (impo
 - **Rate limits** use the real socket address; `X-Forwarded-For` only counts with `TRUST_PROXY=true`.
 - **SQLite tuned for a server**: WAL, `synchronous=NORMAL`, `busy_timeout=5000`, foreign keys on; the WAL is folded back on shutdown and by housekeeping.
 - **Answers never get lost**: each answer is saved in the browser first and sent from an outbox with retries; an idempotency key makes a repeated send harmless.
+- **Installable and offline**: a Workbox service worker (vite-plugin-pwa) keeps the site on the device; "Save for offline" keeps a deck's words, progress, recordings and pictures. Updates wait for the learner's click. `sw.js`, the manifest and `index.html` are served with `Cache-Control: no-cache` so updates arrive.
+- **Uploads**: typed by their bytes, never by name or the browser's claim; pictures lose EXIF/XMP (GPS, camera) on the server, keeping only orientation.
 - **Graceful shutdown**: on Ctrl+C or SIGTERM the server finishes open requests, then closes the database.
 - **Backups**: SQLite's online backup API makes a consistent copy while the server runs; uploads are copied incrementally. `restore` checks the file's integrity first, refuses while the server runs, and keeps the previous database.
 - **Dependencies**: CI fails on any known advisory in a production package (`npm audit --omit=dev`); Dependabot proposes updates weekly.

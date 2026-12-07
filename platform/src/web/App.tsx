@@ -15,6 +15,7 @@ import { AdminPage } from './pages/Admin';
 import { DocsPage } from './pages/Docs';
 import { ApiReferencePage } from './pages/ApiReference';
 import { DashboardPage } from './pages/Dashboard';
+import { OfflineBanners } from './offline/Banners';
 
 export function App() {
   const { tenant, loading } = useSession();
@@ -25,6 +26,7 @@ export function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
+      <OfflineBanners />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
         <Routes>
           <Route path="/" element={loading ? null : tenantHome ? <CreatorPage slug={tenant} /> : <HomePage />} />

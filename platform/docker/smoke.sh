@@ -59,9 +59,11 @@ has "$(docker logs "$NAME" 2>&1)" "Imported 2000 Korean words" || fail "Korean l
 wait_healthy
 echo "healthy"
 
-step "website, API document and library"
+step "website, offline service worker, API document and library"
 has "$(curl -fsS "$BASE/")" '<div id="root">' || fail "home page is not the app"
 has "$(curl -fsS "$BASE/api/openapi.json")" '"openapi":"3.1.0"' || fail "no OpenAPI document"
+has "$(curl -fsS "$BASE/manifest.webmanifest")" '"display":"standalone"' || fail "no web app manifest"
+has "$(curl -fsSI "$BASE/sw.js")" 'no-cache' || fail "service worker missing or cached too long"
 has "$(curl -fsS "$BASE/api/decks/code/KR2K")" 'Korean 2000' || fail "KR2K deck missing"
 
 step "sign up, then promote to admin from the command line"

@@ -7,6 +7,7 @@ const SECTIONS = [
   ['students', 'For students'],
   ['korean', 'The Korean library'],
   ['my-learning', 'My learning'],
+  ['offline', 'Offline and on your phone'],
   ['creators', 'For teachers and creators'],
   ['import', 'Import and export'],
   ['rules', 'Defaults and teacher rules'],
@@ -112,6 +113,21 @@ export function DocsPage() {
             on every skill, until you press <b>Bring back</b>. Their memory is kept.
           </li>
         </ul>
+
+        <h2 id="offline">Offline and on your phone</h2>
+        <p>
+          The site works as an app: in Chrome or Edge choose <b>Install</b> (or <b>Add to Home screen</b> on a phone; on an iPhone, Share → Add to Home Screen). After the first visit the site itself
+          is kept on your device, so it opens without a connection.
+        </p>
+        <p>
+          To practise a deck offline, open it while you are online and press <b>Save for offline</b>. That keeps its words, your progress for each skill, and its recordings and pictures. Saved decks
+          are listed on the home page under <b>Saved on this device</b>; press <b>Update</b> after the teacher changes the deck, or <b>Remove</b> to free the space. Answers you give offline are kept
+          on the device and sent as soon as the connection is back (a note under the top bar says when you are offline). Progress shown offline is the copy from your last save or visit.
+        </p>
+        <p>
+          When the site is updated, a note offers <b>Reload</b>; it never reloads by itself, so a practice session is not interrupted. Signing in or out on a shared device clears the saved progress of
+          the previous person; saved decks and their files stay until removed.
+        </p>
 
         <h2 id="creators">For teachers and creators</h2>
         <ol>

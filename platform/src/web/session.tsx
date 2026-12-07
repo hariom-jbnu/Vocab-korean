@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Creator, User } from '../core/types';
 import { api } from './api';
+import { noteAccount } from './offline/caches';
 
 interface SessionValue {
   user: User | null;
@@ -20,6 +21,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const [me, cfg] = await Promise.all([api.me(), api.config()]);
+      // Offline the answer may be the service worker's copy; an account switch empties that copy.
+      if (navigator.onLine) await noteAccount(me.user?.id ?? null);
       setState({ user: me.user, creator: me.creator, loading: false, tenant: cfg.tenant, google: cfg.google });
     } catch {
       setState((s) => ({ ...s, loading: false }));

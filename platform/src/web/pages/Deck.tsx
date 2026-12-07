@@ -4,6 +4,7 @@ import { enabledModes } from '../../core/rules';
 import type { PracticeDeck, SkillMode } from '../../core/types';
 import { api, langName } from '../api';
 import { BrandBar, brandStyle, ErrorNote, ReportButton, Spinner } from '../components/ui';
+import { SaveOffline } from '../offline/SaveOffline';
 
 export const MODE_INFO: Record<SkillMode, { title: string; icon: string; text: string }> = {
   vocab: { title: 'Words', icon: '🧠', text: 'Recall the meaning, then pick it.' },
@@ -85,6 +86,8 @@ export function DeckPage() {
           </Link>
         ))}
       </div>
+
+      <SaveOffline data={data} />
 
       <details className="card">
         <summary className="cursor-pointer font-semibold">Words in this deck</summary>

@@ -78,6 +78,18 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 - **SQLite in a container**: the database must sit on a volume, not the container layer; WAL needs the `-wal`/`-shm` files beside it, so the whole `/data` folder is the volume. Backups are switched to rollback-journal mode so a single file is a complete copy that opens anywhere, including read-only mounts.
 - **First start vs. later starts**: decided by whether `vocab.db` exists, so a restart, an image upgrade or a restored backup never re-imports over real data.
 
+## 9. Offline practice and installing the app (cycle 14)
+
+- **What practice needs from the network**: the deck (`GET /api/decks/code/:code`), the learner's memory per skill (`GET /api/progress/:deckId`), who is signed in (`/api/me`, `/api/config`), recordings and pictures (`/media/:id`). Answers already go through the localStorage outbox (cycle 4), so only reads need to work offline.
+- **Library**: [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) 2.0 (MIT; Vite 3–8, Node ≥ 20.19) generates a [Workbox](https://developer.chrome.com/docs/workbox) 7.4 service worker with the build's precache list and our runtime routes. Hand-writing a service worker would mean maintaining the precache manifest, revisioning and range-request handling ourselves.
+- **Strategies**: the site shell is precached (navigations fall back to `index.html`, except `/api/` and `/media/`); decks and learner data are **network first** with a 5 s timeout (fresh when online, last copy when not); media is **cache first** (ids never change) with Workbox's range-request support, because `<audio>` asks for byte ranges and a 206 response cannot be cached; "Save for offline" therefore fetches each file whole.
+- **Updates**: `registerType: 'prompt'`. An automatic update reloads open tabs, which would end a practice session; the page shows "A new version is ready · Reload" instead. `sw.js`, the manifest and `index.html` are sent with `Cache-Control: no-cache`.
+- **Shared devices**: the Cache API keys by URL, not by account, so the learner cache (identity and progress) is emptied whenever the signed-in account changes. Deck words and media are not personal and stay until removed.
+- **CSP**: no change needed. The worker and manifest are same-origin (`worker-src` and `manifest-src` fall back to `'self'`), and registration runs from our bundle (`injectRegister: false`), not an inline script.
+- **Known limit**: progress shown offline is the last copy fetched; answers given offline are applied by the server when sent, so a second offline session may show a word again that the first already reviewed.
+- **Audit**: `workbox-build` brings `glob` 11 and `minimatch` 10, which have moderate advisories (in glob, an `AbortSignal` cancellation bypass and an absolute `ignore` pattern bypass; in minimatch, a denial of service through pattern amplification and an `escape()` mismatch). They run only at build time over our own `dist/` files, so they are not reachable by users; the production audit stays clean.
+- Testing: Playwright's `context.setOffline` also cuts the service worker's network (Chromium), so the browser test opens the home page, a saved deck and its picture with no connection, checks `response.fromServiceWorker()`, and sees the outbox drain afterwards.
+
 ## Decisions log
 
 | Date | Decision | Why |
@@ -113,3 +125,8 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-07 | Keep EXIF orientation, drop everything else | Without it portrait phone photos display sideways; orientation reveals nothing about the person |
 | 2026-12-07 | Shrink and re-encode photos in the browser (1,280 px, WebP, JPEG on Safari) | 12 MB photos fit the 2 MB limit, upload fast on phones, and arrive without metadata |
 | 2026-12-07 | No picture next to multiple-choice questions | It would show the answer; pictures appear wherever the meaning is shown |
+| 2026-12-07 | vite-plugin-pwa (Workbox) for the service worker | Proven, maintained, precache manifest and range requests included; no runtime dependency in the page beyond the 2 KB registration |
+| 2026-12-07 | "Save for offline" per deck instead of caching every deck visited | A 2,000-word deck with audio can be tens of MB; the learner chooses what lives on the phone |
+| 2026-12-07 | Updates wait for a click (prompt), never auto-reload | Reloading mid-session loses the round in progress |
+| 2026-12-07 | Empty the learner cache when the account changes | Cache keys ignore cookies; a shared device must not show one learner another's progress |
+| 2026-12-07 | Accept the build-time glob/minimatch advisories from workbox-build | Not reachable at run time; forcing major-version overrides would be riskier than the advisories |
