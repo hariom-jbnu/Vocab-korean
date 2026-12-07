@@ -2,29 +2,31 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Branding, ReportReason } from '../../core/types';
 import { REPORT_REASONS } from '../../core/types';
 import { api, mediaUrl } from '../api';
+import { textOn } from '../../core/branding';
 
 /** Sets the brand color for everything inside. */
 export function brandStyle(b: Branding): CSSProperties {
   // Tailwind's bg-brand, text-brand etc. read --color-brand, so overriding it here recolors everything inside.
-  return b.color ? ({ '--color-brand': b.color } as CSSProperties) : {};
+  // Text on the brand color switches to near-black when a light color would make white text unreadable.
+  return b.color ? ({ '--color-brand': b.color, '--color-on-brand': textOn(b.color) } as CSSProperties) : {};
 }
 
 /** The teacher's top bar: logo or initial, title, note and badge. */
 export function BrandBar({ branding, fallbackTitle, right }: { branding: Branding; fallbackTitle: string; right?: ReactNode }) {
   const title = branding.title || fallbackTitle;
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-brand px-4 py-3 text-white shadow-sm" style={brandStyle(branding)}>
+    <div className="flex items-center gap-3 rounded-2xl bg-brand px-4 py-3 text-on-brand shadow-sm" style={brandStyle(branding)}>
       {branding.logoMediaId ? (
         <img src={mediaUrl(branding.logoMediaId)} alt="" className="h-10 w-10 rounded-xl bg-white object-cover" />
       ) : (
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/20 text-lg font-bold">{title.slice(0, 1).toUpperCase()}</span>
+        <span className="grid h-10 w-10 place-items-center rounded-xl bg-black/15 text-lg font-bold">{title.slice(0, 1).toUpperCase()}</span>
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold">{title}</span>
-          {branding.badge && <span className="shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-xs font-semibold">{branding.badge}</span>}
+          {branding.badge && <span className="shrink-0 rounded-full bg-black/20 px-2 py-0.5 text-xs font-semibold">{branding.badge}</span>}
         </div>
-        {branding.note && <div className="truncate text-sm text-white/85">{branding.note}</div>}
+        {branding.note && <div className="truncate text-sm">{branding.note}</div>}
       </div>
       {right}
     </div>
@@ -45,7 +47,21 @@ export function Toggle({ checked, onChange, label, hint, changed }: { checked: b
   );
 }
 
-export function Choice<T extends string>({ value, options, onChange, label, hint, changed }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string; hint?: string; changed?: boolean }) {
+export function Choice<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  hint,
+  changed,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+  hint?: string;
+  changed?: boolean;
+}) {
   return (
     <div className="py-2">
       <div className="font-medium">
@@ -55,7 +71,12 @@ export function Choice<T extends string>({ value, options, onChange, label, hint
       {hint && <div className="text-sm text-slate-500">{hint}</div>}
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map((o) => (
-          <button key={o.value} type="button" onClick={() => onChange(o.value)} className={`rounded-xl border px-3 py-1.5 text-sm ${o.value === value ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white hover:bg-slate-50'}`}>
+          <button
+            key={o.value}
+            type="button"
+            onClick={() => onChange(o.value)}
+            className={`rounded-xl border px-3 py-1.5 text-sm ${o.value === value ? 'border-brand bg-brand text-on-brand' : 'border-slate-300 bg-white hover:bg-slate-50'}`}
+          >
             {o.label}
           </button>
         ))}
@@ -103,7 +124,12 @@ export function ReportButton({ targetType, targetId, label = 'Report', className
 
   return (
     <>
-      <button type="button" className={`text-sm text-slate-500 underline-offset-2 hover:text-red-700 hover:underline ${className}`} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        aria-label={label ? undefined : `Report this ${targetType === 'card' ? 'word' : 'deck'}`}
+        className={`tap justify-center text-sm text-slate-500 underline-offset-2 hover:text-red-700 hover:underline ${className}`}
+        onClick={() => setOpen(true)}
+      >
         ⚑ {label}
       </button>
       {open && (
@@ -147,5 +173,5 @@ export function ReportButton({ targetType, targetId, label = 'Report', className
 }
 
 export function Spinner() {
-  return <div className="py-16 text-center text-slate-400">Loading…</div>;
+  return <div className="py-16 text-center text-slate-500">Loading…</div>;
 }

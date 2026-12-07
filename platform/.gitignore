@@ -5,3 +5,6 @@ dist
 .env
 .env.local
 *.log
+# Browser test output
+playwright-report
+test-results

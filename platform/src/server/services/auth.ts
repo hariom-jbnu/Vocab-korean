@@ -9,12 +9,13 @@
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { User } from '../../core/types';
-import type { AuthService, CreatorStore, GoogleProfile, SessionInfo, StoredUser, UserStore } from '../ports';
+import type { AuthService, CreatorStore, DeviceSession, GoogleProfile, SessionInfo, StoredUser, UserStore } from '../ports';
 import { isValidSlug, normalizeSlug, SLUG_MIN } from '../../core/tenant';
+import { passwordProblem } from './passwords';
 
 export const SESSION_DAYS = 30;
 export const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
-export const PASSWORD_MIN = 8;
+export { PASSWORD_MIN } from './passwords';
 
 export class AuthError extends Error {
   constructor(
@@ -49,6 +50,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
 /* ---------------- Tokens ---------------- */
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+/** A session's public id: derived from the token hash, so it reveals neither the token nor its hash. */
+export const sessionId = (tokenHash: string) => createHash('sha256').update(`session-id:${tokenHash}`).digest('hex').slice(0, 16);
+
+/** Names shown to others: 1 to 60 characters, spaces tidied. */
+export const DISPLAY_NAME_MAX = 60;
 
 const publicUser = (u: StoredUser): User => ({ id: u.id, kind: u.kind, role: u.role, username: u.username, displayName: u.displayName, email: u.email, createdAt: u.createdAt });
 
@@ -92,10 +98,11 @@ export function createAuthService(users: UserStore, creators: CreatorStore, cloc
       return issue(user);
     },
 
-    async register({ username, password, displayName }, currentUserId) {
+    async register({ username, password, displayName }, currentUserId, opts = {}) {
       const name = normalizeUsername(username);
       if (!USERNAME_RE.test(name)) throw new AuthError('Usernames are 3 to 24 characters: a to z, 0 to 9 and _.');
-      if (password.length < PASSWORD_MIN) throw new AuthError(`Passwords need at least ${PASSWORD_MIN} characters.`);
+      const problem = opts.checkPassword === false ? null : passwordProblem(password, { username: name, displayName });
+      if (problem) throw new AuthError(problem);
       if (await users.getByUsername(name)) throw new AuthError('That username is taken.', 409);
       const fields = { kind: 'member' as const, username: name, displayName: displayName?.trim() || name, passwordHash: await hashPassword(password) };
 
@@ -141,6 +148,59 @@ export function createAuthService(users: UserStore, creators: CreatorStore, cloc
 
     async logout(token) {
       await users.deleteSession(hashToken(token));
+    },
+
+    async labelSession(token, device) {
+      await users.setSessionDevice(hashToken(token), device.slice(0, 60));
+    },
+
+    async sessions(user, token) {
+      const mine = hashToken(token);
+      const rows = await users.listSessions(user.id, clock());
+      const list: DeviceSession[] = rows.map((r) => ({
+        id: sessionId(r.tokenHash),
+        device: r.device ?? 'Unknown device',
+        createdAt: r.createdAt,
+        expiresAt: r.expiresAt.toISOString(),
+        current: r.tokenHash === mine,
+      }));
+      return list.sort((a, b) => Number(b.current) - Number(a.current));
+    },
+
+    async endSession(user, token, id) {
+      const mine = hashToken(token);
+      const target = (await users.listSessions(user.id, clock())).find((r) => sessionId(r.tokenHash) === id);
+      if (!target || target.tokenHash === mine) return false;
+      await users.deleteSession(target.tokenHash);
+      return true;
+    },
+
+    async endOtherSessions(user, token) {
+      return users.deleteSessionsOf(user.id, hashToken(token));
+    },
+
+    async changePassword(user, { currentPassword, newPassword }) {
+      const stored = await users.getById(user.id);
+      if (!stored || stored.kind !== 'member') throw new AuthError('Sign in first.', 401);
+      if (!stored.passwordHash) throw new AuthError('This account signs in with Google, so it has no password here.');
+      if (!(await verifyPassword(currentPassword, stored.passwordHash))) throw new AuthError('Your current password is not right.', 401);
+      if (newPassword === currentPassword) throw new AuthError('That is your current password. Choose a new one.');
+      const problem = passwordProblem(newPassword, { username: stored.username, displayName: stored.displayName });
+      if (problem) throw new AuthError(problem);
+      const updated = await users.update(stored.id, { passwordHash: await hashPassword(newPassword) });
+      if (!updated) throw new AuthError('Could not change the password.');
+      // Every session ends (a thief's too); this browser gets a fresh one.
+      const ended = await users.deleteSessionsOf(stored.id);
+      return { session: await issue(updated), ended: Math.max(0, ended - 1) };
+    },
+
+    async rename(user, displayName) {
+      const name = displayName.replace(/\s+/g, ' ').trim();
+      if (user.kind !== 'member') throw new AuthError('Create an account to choose a name.', 401);
+      if (!name || name.length > DISPLAY_NAME_MAX) throw new AuthError(`Names are 1 to ${DISPLAY_NAME_MAX} characters.`);
+      const updated = await users.update(user.id, { displayName: name });
+      if (!updated) throw new AuthError('This account no longer exists.', 401);
+      return publicUser(updated);
     },
   };
 }

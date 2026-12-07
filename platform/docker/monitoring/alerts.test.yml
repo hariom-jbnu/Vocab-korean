@@ -1,0 +1,82 @@
+# promtool test rules alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: down for two minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="vocab",instance="app:8787"}'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: VocabDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: VocabDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: vocab, instance: 'app:8787' }
+            exp_annotations:
+              summary: The Vocab site is not answering
+              description: 'app:8787 has not answered Prometheus for 2 minutes. Check `docker compose ps` and `docker compose logs app`.'
+
+  - name: server errors above 2 percent
+    interval: 1m
+    input_series:
+      # 100 requests a minute, 5 of them failing.
+      - series: 'http_requests_total{job="vocab",route="/api/progress",method="POST",status="200"}'
+        values: '0+95x30'
+      - series: 'http_requests_total{job="vocab",route="/api/progress",method="POST",status="500"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: VocabServerErrors
+        exp_alerts:
+          - exp_labels: { severity: warning, job: vocab }
+            exp_annotations:
+              summary: More than 2 % of requests fail on the server
+              description: 'Server errors are 5% of requests. Error log lines carry a requestId; search the logs for "request failed".'
+
+  - name: no errors, no alert
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="vocab",route="/api/progress",method="POST",status="200"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: VocabServerErrors
+        exp_alerts: []
+
+  - name: backup older than two days
+    interval: 1m
+    input_series:
+      # Scraped every minute for 51 hours; the last backup was at time 0 and none since.
+      - series: 'vocab_backup_last_success_timestamp_seconds{job="vocab",instance="app:8787"}'
+        values: '0x3060'
+    alert_rule_test:
+      - eval_time: 47h
+        alertname: VocabBackupMissing
+        exp_alerts: []
+      - eval_time: 50h
+        alertname: VocabBackupMissing
+        exp_alerts:
+          - exp_labels: { severity: warning, job: vocab, instance: 'app:8787' }
+            exp_annotations:
+              summary: No database backup in 2 days
+              description: 'Schedule `docker compose exec app node dist/server/backup.js` daily (cron or a systemd timer) and copy the backups off the server.'
+
+  - name: failed sign-ins
+    interval: 1m
+    input_series:
+      - series: 'vocab_auth_events_total{job="vocab",instance="app:8787",event="sign_in_failed"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: VocabManyFailedSignIns
+        exp_alerts:
+          - exp_labels: { severity: warning, job: vocab, instance: 'app:8787', event: sign_in_failed }
+            exp_annotations:
+              summary: Many failed sign-ins
+              description: '75 failed sign-ins in 15 minutes: someone may be guessing passwords. Rate limits slow each address down; check the logs for the addresses.'

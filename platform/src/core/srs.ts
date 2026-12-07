@@ -62,4 +62,24 @@ export function review(prev: SrsState | undefined, grade: Grade, now: Date, rete
   return toStored(scheduler(retention).next(card, now, grade).card);
 }
 
+/** Anki's default: a word missed 8 times after it was learned is a leech. */
+export const DEFAULT_LEECH_LAPSES = 8;
+
+/**
+ * True when this lapse count should raise the leech warning: at the
+ * threshold, then again every half threshold (8, 12, 16 ... with 8), as Anki does.
+ */
+export function leechWarningAt(lapses: number, threshold = DEFAULT_LEECH_LAPSES): boolean {
+  const step = Math.max(1, Math.ceil(threshold / 2));
+  return lapses >= threshold && (lapses - threshold) % step === 0;
+}
+
+/**
+ * Whether answering `grade` on a card in state `prev` makes it a leech now.
+ * Only forgetting a word that was in review counts as a lapse (FSRS and Anki agree).
+ */
+export function becomesLeech(prev: SrsState | undefined, grade: Grade, threshold = DEFAULT_LEECH_LAPSES): boolean {
+  return !!prev && prev.state === State.Review && grade === Rating.Again && leechWarningAt(prev.lapses + 1, threshold);
+}
+
 export const isDue = (s: SrsState | undefined, now: Date) => !!s && new Date(s.due).getTime() <= now.getTime();

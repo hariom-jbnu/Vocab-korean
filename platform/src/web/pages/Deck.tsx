@@ -4,6 +4,8 @@ import { enabledModes } from '../../core/rules';
 import type { PracticeDeck, SkillMode } from '../../core/types';
 import { api, langName } from '../api';
 import { BrandBar, brandStyle, ErrorNote, ReportButton, Spinner } from '../components/ui';
+import { SaveOffline } from '../offline/SaveOffline';
+import { preloadPractice } from './lazy';
 
 export const MODE_INFO: Record<SkillMode, { title: string; icon: string; text: string }> = {
   vocab: { title: 'Words', icon: '🧠', text: 'Recall the meaning, then pick it.' },
@@ -31,6 +33,8 @@ export function DeckPage() {
   useEffect(() => {
     if (data) api.progress(data.deck.id, 'vocab').then((r) => setStats(r.stats), () => {});
   }, [data]);
+  // The practice screens load while the learner reads the deck page, so a mode starts at once.
+  useEffect(preloadPractice, []);
 
   if (error)
     return (
@@ -48,7 +52,7 @@ export function DeckPage() {
 
   return (
     <div className="space-y-5" style={brandStyle(branding)}>
-      <BrandBar branding={branding} fallbackTitle={creator.displayName} right={<Link to={`/@${creator.slug}`} className="text-sm text-white/90 underline">More decks</Link>} />
+      <BrandBar branding={branding} fallbackTitle={creator.displayName} right={<Link to={`/@${creator.slug}`} className="tap text-sm text-white/90 underline">More decks</Link>} />
       {deck.moderationStatus === 'flagged' && <div className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">People reported this deck. It is under review, but you can still practice.</div>}
 
       <div className="card">
@@ -66,14 +70,14 @@ export function DeckPage() {
           </div>
           <div className="text-center">
             <div className="rounded-xl bg-slate-900 px-4 py-2 font-mono text-2xl font-bold tracking-[0.3em] text-white">{deck.code}</div>
-            <button className="mt-1 text-xs text-slate-500 underline" onClick={() => navigator.clipboard?.writeText(shareUrl)}>
+            <button className="tap text-xs text-slate-500 underline" onClick={() => navigator.clipboard?.writeText(shareUrl)}>
               Copy link
             </button>
           </div>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {modes.map((m) => (
           <Link key={m} to={`/p/${deck.code}/${m}`} className="card flex items-center gap-4 transition hover:border-brand hover:shadow">
             <span className="text-3xl">{MODE_INFO[m].icon}</span>
@@ -86,15 +90,17 @@ export function DeckPage() {
         ))}
       </div>
 
+      <SaveOffline data={data} />
+
       <details className="card">
-        <summary className="cursor-pointer font-semibold">Words in this deck</summary>
+        <summary className="-my-2.5 cursor-pointer py-2.5 font-semibold">Words in this deck</summary>
         <ul className="mt-3 divide-y divide-slate-100">
           {cards.map((c) => (
             <li key={c.id} className="flex items-center gap-3 py-2">
               <span className="font-semibold" lang={deck.targetLang} dir={deck.scriptMeta.direction}>
                 {c.term}
               </span>
-              {c.reading && <span className="text-sm text-slate-400">{c.reading}</span>}
+              {c.reading && <span className="text-sm text-slate-500">{c.reading}</span>}
               <span className="flex-1 text-slate-600">{c.meaning}</span>
               <ReportButton targetType="card" targetId={c.id} label="" />
             </li>

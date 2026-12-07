@@ -7,8 +7,9 @@ import { buildQuestion, gradeChoice, gradeSelf, gradeTyped, type Outcome, type Q
 import type { ScriptAdapter } from '../../core/script';
 import type { Grade } from '../../core/srs';
 import type { Card, PracticeDeck } from '../../core/types';
-import { Feedback, SpeakButton, Term, shuffle, useKeys, useSpeaker } from './shared';
+import { CardPicture, Feedback, SpeakButton, SpellingFeedback, Term, shuffle, useKeys, useSpeaker } from './shared';
 import { wait } from './speech';
+import { loadKoreanKeyboard } from '../korean';
 
 export interface RoundProps {
   card: Card;
@@ -117,7 +118,9 @@ export function VocabRound(props: RoundProps) {
   });
 
   if (phase === 'feedback' && result)
-    return <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />;
+    return (
+      <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />
+    );
 
   return (
     <div className="space-y-5">
@@ -202,13 +205,20 @@ export function ListeningRound(props: RoundProps) {
     if (!result && (k === 'j' || k === 'r')) void sequence();
   });
 
-  if (result) return <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />;
+  if (result)
+    return (
+      <Feedback ok={result.outcome === 'right'} card={card} deck={deck} extra={<PickedNote picked={result.picked} data={data} />} onContinue={() => onDone(result.outcome, result.grade, result.ms)} />
+    );
 
   return (
     <div className="space-y-5">
       {canHear ? (
         <div className="flex flex-col items-center gap-3">
-          <button onClick={() => void sequence()} className={`grid h-24 w-24 place-items-center rounded-full bg-brand text-4xl text-white shadow-md transition hover:scale-105 ${playing ? 'animate-pulse' : ''}`} aria-label="Play again">
+          <button
+            onClick={() => void sequence()}
+            className={`grid h-24 w-24 place-items-center rounded-full bg-brand text-4xl text-on-brand shadow-md transition hover:scale-105 ${playing ? 'animate-pulse' : ''}`}
+            aria-label="Play again"
+          >
             🔊
           </button>
           <span className="text-sm text-slate-500">
@@ -325,7 +335,7 @@ export function ReadingRound({ card, data, firstTry, onDone }: RoundProps) {
               {label}: {hint}
             </span>
           ) : (
-            <button className="text-sm text-sky-700 underline" onClick={() => setHintShown(true)}>
+            <button className="tap text-sm text-sky-700 underline" onClick={() => setHintShown(true)}>
               Show {label.toLowerCase()} <span className="kbd">H</span>
             </button>
           )}
@@ -349,6 +359,7 @@ export function ReadingRound({ card, data, firstTry, onDone }: RoundProps) {
               <SpeakButton small onClick={() => play(text, { audioMediaId: sentence ? undefined : card.audioMediaId })} />
             </div>
           </div>
+          <CardPicture card={card} size="sm" />
           <p className="text-center text-sm text-slate-600">Did you read and understand it?</p>
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-ghost" onClick={() => done(false)}>
@@ -385,6 +396,11 @@ function MeaningPrompt({ card, data }: { card: Card; data: PracticeDeck }) {
       <div className="mt-2">
         <SpeakButton small onClick={() => play(card.term, { audioMediaId: card.audioMediaId })} label="Hear it" />
       </div>
+      {card.imageMediaId && (
+        <div className="mt-3">
+          <CardPicture card={card} size="sm" />
+        </div>
+      )}
     </div>
   );
 }
@@ -438,11 +454,14 @@ function makeTiles(card: Card, all: readonly Card[], adapter: ScriptAdapter): st
 function TypedWriting({ card, data, adapter, strict, onDone }: Pick<RoundProps, 'card' | 'data' | 'adapter' | 'onDone'> & { strict: boolean }) {
   const { deck } = data;
   const [typed, setTyped] = useState('');
-  const [result, setResult] = useState<{ outcome: Outcome; grade: Grade; ms: number }>();
+  const [result, setResult] = useState<{ outcome: Outcome; grade: Grade; ms: number; readAs?: string; wrongScript?: boolean }>();
   const tiles = useMemo(() => (strict ? [] : makeTiles(card, data.cards, adapter)), [card.id]);
   const [used, setUsed] = useState<number[]>([]);
   const t0 = useRef(Date.now());
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (adapter.id === 'hangul') void loadKoreanKeyboard();
+  }, [adapter.id]);
 
   const check = (e?: FormEvent) => {
     e?.preventDefault();
@@ -450,7 +469,7 @@ function TypedWriting({ card, data, adapter, strict, onDone }: Pick<RoundProps, 
     if (!typed.trim()) return setResult({ outcome: 'dontKnow', grade: gradeTyped('dontKnow', ms), ms });
     const r = adapter.compare(card.term, typed, strict);
     const outcome: Outcome = r.correct ? 'right' : r.nearMiss ? 'near' : 'wrong';
-    setResult({ outcome, grade: gradeTyped(outcome, ms), ms });
+    setResult({ outcome, grade: gradeTyped(outcome, ms), ms, readAs: r.readAs, wrongScript: r.wrongScript });
   };
   const giveUp = () => setResult({ outcome: 'dontKnow', grade: gradeTyped('dontKnow', Date.now() - t0.current), ms: Date.now() - t0.current });
   useKeys((k) => {
@@ -466,9 +485,25 @@ function TypedWriting({ card, data, adapter, strict, onDone }: Pick<RoundProps, 
         deck={deck}
         extra={
           typed.trim() ? (
-            <p className="text-sm text-slate-600">
-              You wrote: <b lang={deck.targetLang}>{typed}</b>
-            </p>
+            <div className="space-y-3">
+              <p className="text-sm text-slate-600">
+                You wrote: <b lang={deck.targetLang}>{typed}</b>
+                {result.readAs && (
+                  <>
+                    {' '}
+                    (read as <b lang={deck.targetLang}>{result.readAs}</b>: your keyboard was on English letters)
+                  </>
+                )}
+              </p>
+              {result.wrongScript && (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  This word is written in Korean letters (Hangul). Next time, switch your keyboard to Korean (2-set){strict ? '' : ' or tap the letter tiles'}.
+                </p>
+              )}
+              {result.outcome !== 'right' && !result.wrongScript && (
+                <SpellingFeedback diff={adapter.explain(card.term, result.readAs ?? typed, strict)} lang={deck.targetLang} dir={deck.scriptMeta.direction} />
+              )}
+            </div>
           ) : null
         }
         onContinue={() => onDone(result.outcome, result.grade, result.ms)}
@@ -553,7 +588,15 @@ function PromptTask({ card, data, onDone }: Pick<RoundProps, 'card' | 'data' | '
       <div className="text-slate-600">
         <b lang={deck.targetLang}>{card.term}</b> = {card.meaning}
       </div>
-      <textarea className="input" rows={3} lang={deck.targetLang} dir={deck.scriptMeta.direction} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write here (any keyboard), or on paper" />
+      <textarea
+        className="input"
+        rows={3}
+        lang={deck.targetLang}
+        dir={deck.scriptMeta.direction}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Write here (any keyboard), or on paper"
+      />
       {!revealed ? (
         <button className="btn-primary w-full" onClick={() => setRevealed(true)}>
           Compare with an example

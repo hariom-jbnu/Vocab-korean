@@ -79,7 +79,9 @@ export interface DistractorOptions {
   random?: () => number;
 }
 
-const posOf = (c: Card, adapter: ScriptAdapter) => c.pos || adapter.guessPos?.(c.term, c.meaning);
+/** The gloss to guess a part of speech from: the English one when the main meaning is in another script (Hindi + English decks). */
+const latinGloss = (c: Card) => (/[a-z]/i.test(c.meaning) || !c.meaningAlt ? c.meaning : c.meaningAlt);
+const posOf = (c: Card, adapter: ScriptAdapter) => c.pos || adapter.guessPos?.(c.term, latinGloss(c));
 
 /**
  * Pick wrong options that are hard to rule out: studied words, the same part

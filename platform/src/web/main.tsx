@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { SessionProvider } from './session';
+import { reloadOnStaleFiles } from './pages/lazy';
 import './index.css';
+
+reloadOnStaleFiles();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

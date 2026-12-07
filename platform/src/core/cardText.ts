@@ -27,7 +27,8 @@ export interface ParsedCards {
   errors: { line: number; message: string }[];
 }
 
-export const MAX_CARDS = 500;
+/** Cards in one deck: the built-in Korean list is 2,000 words. Longer imports become several decks. */
+export const MAX_CARDS = 2000;
 const MAX_FIELD = 300;
 
 export function parseCardText(text: string): ParsedCards {
@@ -72,4 +73,27 @@ export function formatCardText(cards: readonly CardDraft[]): string {
       return cols.join(' | ');
     })
     .join('\n');
+}
+
+/**
+ * Fill the reading column of cards that have none, for example with automatic
+ * romanization. Other columns, notes and blank lines stay as they are.
+ */
+export function fillMissingReadings(text: string, readingOf: (term: string) => string | undefined): { text: string; filled: number } {
+  let filled = 0;
+  const lines = text.split(/\r?\n/).map((raw) => {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) return raw;
+    const tab = line.includes('\t');
+    const cols = (tab ? line.split('\t') : line.split('|')).map((c) => c.trim());
+    const [term, meaning, reading] = cols;
+    if (!term || !meaning || reading) return raw;
+    const r = readingOf(term);
+    if (!r) return raw;
+    filled++;
+    if (cols.length < 3) cols.push(r);
+    else cols[2] = r;
+    return cols.join(tab ? '\t' : ' | ');
+  });
+  return { text: lines.join('\n'), filled };
 }

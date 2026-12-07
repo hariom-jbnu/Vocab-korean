@@ -4,8 +4,9 @@ import type { ModerationStatus } from '../../core/types';
 import { api, type QueueItem } from '../api';
 import { useSession } from '../session';
 import { ErrorNote, Spinner, StatusBadge } from '../components/ui';
+import { ResetLinkCard } from '../components/ResetLinkCard';
 
-/** Admin queue: open reports grouped by what they point at, with Keep / Flag / Hide. */
+/** Admin: open reports grouped by what they point at, with Keep / Flag / Hide; and reset links for forgotten passwords. */
 export function AdminPage() {
   const { user, loading } = useSession();
   const [items, setItems] = useState<QueueItem[] | null>(null);
@@ -37,7 +38,8 @@ export function AdminPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Reports</h1>
+      <h1 className="text-2xl font-bold">Admin</h1>
+      <h2 className="text-xl font-semibold">Reports</h2>
       <p className="text-sm text-slate-600">3 reports from different people flag a deck or card (“under review”); 10 hide it. Your decision closes its reports.</p>
       {groups.size === 0 && <div className="card text-center text-slate-600">No open reports. 🎉</div>}
       {[...groups.values()].map((list) => {
@@ -49,7 +51,7 @@ export function AdminPage() {
               <span className="font-semibold">{first.targetTitle}</span>
               <StatusBadge status={first.targetStatus} />
               {first.deckCode && (
-                <Link to={`/p/${first.deckCode}`} className="font-mono text-sm text-brand underline">
+                <Link to={`/p/${first.deckCode}`} className="tap font-mono text-sm text-brand underline">
                   {first.deckCode}
                 </Link>
               )}
@@ -59,7 +61,7 @@ export function AdminPage() {
               {list.map((r) => (
                 <li key={r.id}>
                   <b>{r.reason}</b>
-                  {r.note ? `: ${r.note}` : ''} <span className="text-slate-400">· {new Date(r.createdAt).toLocaleString()}</span>
+                  {r.note ? `: ${r.note}` : ''} <span className="text-slate-500">· {new Date(r.createdAt).toLocaleString()}</span>
                 </li>
               ))}
             </ul>
@@ -77,6 +79,7 @@ export function AdminPage() {
           </div>
         );
       })}
+      <ResetLinkCard />
     </div>
   );
 }

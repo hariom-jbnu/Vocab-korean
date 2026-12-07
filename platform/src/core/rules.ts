@@ -60,6 +60,15 @@ export interface DeckRules {
     /** Show the teacher's own writing prompts on cards that have one. */
     prompts: boolean;
   };
+  memory: {
+    /**
+     * Desired retention: the chance of still remembering a word when it comes
+     * back for review. Higher means more reviews and fewer forgotten words.
+     */
+    retention: number;
+    /** Misses after learning a word that make it a "leech", a word that keeps slipping. */
+    leechLapses: number;
+  };
 }
 
 export const DEFAULT_RULES: DeckRules = Object.freeze({
@@ -73,6 +82,7 @@ export const DEFAULT_RULES: DeckRules = Object.freeze({
   reading: { hints: 'tap', sentences: true },
   listening: { speed: 0.9, gapSeconds: 1.5, textFallback: true, sentences: true },
   writing: { level: 'guided', prompts: true },
+  memory: { retention: 0.9, leechLapses: 8 },
 }) as DeckRules;
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
@@ -89,6 +99,9 @@ const RANGES: Record<string, { min: number; max: number; step?: number }> = {
   targetReps: { min: 1, max: 5, step: 1 },
   'listening.speed': { min: 0.5, max: 1.5 },
   'listening.gapSeconds': { min: 0, max: 5 },
+  // FSRS works best between 80% and 97%: lower forgets too much, higher multiplies reviews.
+  'memory.retention': { min: 0.8, max: 0.97 },
+  'memory.leechLapses': { min: 4, max: 20, step: 1 },
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

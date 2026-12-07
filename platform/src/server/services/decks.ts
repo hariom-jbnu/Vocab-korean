@@ -8,19 +8,23 @@ import { cleanOverrides, resolveRules } from '../../core/rules';
 import { defaultScriptMeta } from '../../core/script';
 import { MAX_CARDS, parseCardText, type CardDraft } from '../../core/cardText';
 import { mergeBranding } from '../../core/branding';
+import { cardsToAnkiText, cardsToCsv, exportFileName, type ExportFormat } from '../../core/importers/export';
 import type { Branding, Card, Creator, Deck, PracticeDeck, User } from '../../core/types';
-import { DuplicateCodeError, type CreatorStore, type DeckPatch, type DeckStore, type NewCard, type RateLimiter } from '../ports';
+import { DuplicateCodeError, type CreatorStore, type DeckPatch, type DeckStore, type MediaStore, type NewCard, type RateLimiter } from '../ports';
 
 export class DeckError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 403 | 404 | 429 = 400,
-    readonly retryAfterMs?: number
+    readonly status: 400 | 403 | 404 | 413 | 429 = 400,
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'DeckError';
   }
 }
+
+/** Characters in the one-card-per-line editor: 2,000 cards with examples fit comfortably. */
+export const MAX_CARD_TEXT = 1_000_000;
 
 /** Deck creation limit per account and per network address. */
 export const CREATE_LIMIT = { count: 10, windowMs: 60 * 60 * 1000 };
@@ -31,7 +35,10 @@ const lang = z
   .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, 'Use a language code such as ko, en, hi or pt-BR.');
 
 const scriptMetaSchema = z.object({
-  script: z.string().trim().regex(/^[A-Z][a-z]{3}$/, 'Use a 4-letter script code such as Hang, Latn or Deva.'),
+  script: z
+    .string()
+    .trim()
+    .regex(/^[A-Z][a-z]{3}$/, 'Use a 4-letter script code such as Hang, Latn or Deva.'),
   direction: z.enum(['ltr', 'rtl']),
   readingLabel: z.string().trim().min(1).max(30),
   ttsLang: lang.optional(),
@@ -76,7 +83,7 @@ export const createDeckSchema = z.object({
   altLang: lang.optional().or(z.literal('').transform(() => undefined)),
   scriptMeta: scriptMetaSchema.optional(),
   visibility: z.enum(['public', 'unlisted']).default('public'),
-  cardText: z.string().max(200_000).optional(),
+  cardText: z.string().max(MAX_CARD_TEXT).optional(),
   cards: z.array(cardSchema).max(MAX_CARDS).optional(),
   rules: z.unknown().optional(),
   branding: brandingSchema.optional(),
@@ -119,8 +126,29 @@ export function mergeDrafts(drafts: readonly CardDraft[], existing: readonly Car
   });
 }
 
-export function createDeckService(deps: { decks: DeckStore; creators: CreatorStore; limiter: RateLimiter }) {
-  const { decks, creators, limiter } = deps;
+export function createDeckService(deps: { decks: DeckStore; creators: CreatorStore; limiter: RateLimiter; media: MediaStore }) {
+  const { decks, creators, limiter, media } = deps;
+
+  /**
+   * A card may only point at audio or a picture its deck's owner uploaded
+   * (or that the card already had), and of the right kind.
+   */
+  async function checkMedia(user: User, cards: readonly NewCard[], already: ReadonlySet<string> = new Set()) {
+    const wanted = cards.flatMap((c) => [c.audioMediaId, c.imageMediaId]).filter((id): id is string => !!id && !already.has(id));
+    if (!wanted.length) return;
+    const found = await media.info(wanted);
+    for (const c of cards) {
+      for (const [id, kind] of [
+        [c.audioMediaId, 'audio'],
+        [c.imageMediaId, 'image'],
+      ] as const) {
+        if (!id || already.has(id)) continue;
+        const f = found.get(id);
+        if (!f || f.ownerId !== user.id) throw new DeckError(`The ${kind} for “${c.term}” was not found. Upload it again.`);
+        if (!f.mime.startsWith(`${kind}/`)) throw new DeckError(`The file for “${c.term}” is not ${kind === 'audio' ? 'audio' : 'a picture'}.`);
+      }
+    }
+  }
 
   async function creatorFor(user: User): Promise<Creator> {
     if (user.kind !== 'member') throw new DeckError('Sign in to create decks.', 403);
@@ -156,6 +184,7 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
         if (parsed.errors.length) throw new DeckError(`Line ${parsed.errors[0].line}: ${parsed.errors[0].message}`);
         cards = parsed.cards;
       }
+      await checkMedia(user, cards);
 
       const base = {
         creatorId: creator.id,
@@ -209,14 +238,33 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
       return decks.replaceCards(id, mergeDrafts(parsed.cards, existing));
     },
 
-    async setCardAudio(user: User, deckId: string, cardId: string, mediaId: string | undefined): Promise<Card[]> {
+    /** Put a recording or a picture on one word, or take it off (mediaId undefined). */
+    async setCardMedia(user: User, deckId: string, cardId: string, kind: 'audio' | 'image', mediaId: string | undefined): Promise<Card[]> {
       await ownedDeck(user, deckId);
       const cards = await decks.listCards(deckId, { includeHidden: true });
-      if (!cards.some((c) => c.id === cardId)) throw new DeckError('Card not found.', 404);
+      const card = cards.find((c) => c.id === cardId);
+      if (!card) throw new DeckError('Card not found.', 404);
+      const field = kind === 'audio' ? 'audioMediaId' : 'imageMediaId';
+      if (mediaId && card[field] !== mediaId) {
+        // Files the card already has stay allowed; the new one must be the user's own, of the right kind.
+        const kept = new Set([card.audioMediaId, card.imageMediaId].filter((id): id is string => !!id && id !== mediaId));
+        await checkMedia(user, [{ ...card, [field]: mediaId }], kept);
+      }
       return decks.replaceCards(
         deckId,
-        cards.map((c) => (c.id === cardId ? { ...c, audioMediaId: mediaId } : c))
+        cards.map((c) => (c.id === cardId ? { ...c, [field]: mediaId } : c)),
       );
+    },
+
+    /** The deck's cards as a CSV or Anki text file, for the owner. */
+    async exportCards(user: User, id: string, format: ExportFormat) {
+      const deck = await ownedDeck(user, id);
+      const cards = await decks.listCards(id, { includeHidden: true });
+      return {
+        fileName: exportFileName(deck.title, deck.code, format),
+        contentType: format === 'csv' ? 'text/csv; charset=utf-8' : 'text/plain; charset=utf-8',
+        body: format === 'csv' ? cardsToCsv(cards) : cardsToAnkiText(cards),
+      };
     },
 
     /** Everything the deck editor needs. */
@@ -256,7 +304,15 @@ export function createDeckService(deps: { decks: DeckStore; creators: CreatorSto
       return {
         creator: { slug: creator.slug, displayName: creator.displayName, branding: creator.branding },
         decks: await Promise.all(
-          list.map(async (d) => ({ code: d.code, title: d.title, description: d.description, targetLang: d.targetLang, sourceLang: d.sourceLang, moderationStatus: d.moderationStatus, cardCount: await decks.countCards(d.id) }))
+          list.map(async (d) => ({
+            code: d.code,
+            title: d.title,
+            description: d.description,
+            targetLang: d.targetLang,
+            sourceLang: d.sourceLang,
+            moderationStatus: d.moderationStatus,
+            cardCount: await decks.countCards(d.id),
+          })),
         ),
       };
     },

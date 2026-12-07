@@ -23,7 +23,7 @@ export function CreatorPage({ slug }: { slug: string }) {
       <BrandBar branding={creator.branding} fallbackTitle={creator.displayName} />
       <h1 className="text-2xl font-bold">Decks by {creator.displayName}</h1>
       {decks.length === 0 && <p className="text-slate-600">No public decks yet.</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {decks.map((d) => (
           <Link key={d.code} to={`/p/${d.code}`} className="card transition hover:border-brand">
             <div className="flex items-center gap-2">
