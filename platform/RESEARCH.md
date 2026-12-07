@@ -110,6 +110,16 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 - **Signed-in devices**: each session stores a coarse label derived from the User-Agent at sign-in ("Chrome on Android"); the header itself is not kept, since full User-Agent strings help fingerprinting. Sessions are listed by an id derived from the token hash (neither the token nor its hash leaves the server), and can be ended one by one or all at once. The labels are part of the data download.
 - Not done: email (there is no mail server in a local install), so no password reset by email and no "new sign-in" notices; admins can reset access with the admin command if needed later.
 
+## 12. First load on a phone (cycle 17)
+
+- **Measured, not guessed**: `scripts/measure-first-load.mjs` loads a page in Chromium with Lighthouse's "Slow 4G" numbers (150 ms round trip, 1.6 Mbps down) and a CPU 4 times slower, empty cache, no service worker, and reports median "content visible", Largest Contentful Paint and bytes. Baseline: 145 KB of scripts (gzip) on every page; home page content at 1.5 s, LCP 1.7 s.
+- **Where the bytes were** (source-map attribution of the 457 KB entry chunk): react-dom 205 KB, react-router 39 KB, then our pages: the manual 27 KB, the deck editor 21 KB, the practice rounds 15 KB, the dashboard 13 KB, importers 8 KB. React itself stays (Preact would mean a compatibility layer for a 20–30 KB gzip win and new risk); our own rarely used pages can go.
+- **Code splitting** ([React `lazy`](https://react.dev/reference/react/lazy)): studio, editor, import, admin, manual, API reference, My learning, account and sign-in load when first opened. Practice is split too and fetched while the deck page shows (most visits arrive through a deck link), so starting a mode does not wait. The service worker precaches every file, so offline use is unchanged. A failed page file (a stale tab after a release) reloads once, using Vite's `vite:preloadError` event, then shows "This page could not load" with a Reload button instead of a blank screen.
+- **Brotli at build time**: quality 11 is too slow per request but free at build; Node's zlib makes `.br` and `.gz` copies of hashed assets, and `@hono/node-server`'s `serveStatic({ precompressed: true })` serves them with `Vary: Accept-Encoding`. The entry script is 84 KB as brotli vs 96 KB gzip.
+- **Removing round trips**: the home page used to wait for `/api/me` and `/api/config` before drawing anything (to know if this is a creator's subdomain). The server now writes the settings into the page as a JSON data block (`<script type="application/json">`, not executed, so the CSP is unchanged), and on `/p/CODE` adds `<link rel="preload" as="fetch" crossorigin="anonymous">` for the deck, so its words download in parallel with the scripts ([preload](https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/preload); the attributes match how the site fetches it, so the browser reuses the response; a browser test checks there is exactly one request).
+- **Result** (same method): scripts 86 KB transferred on home (was 145), home LCP 1.28–1.34 s (was 1.74), deck LCP 1.12–1.16 s (was 1.47), practice LCP 1.0 s (was 1.25).
+- **Budget**: `npm run size` (in CI) fails when first-load JavaScript passes 95 KB brotli, CSS 10 KB, or any single page file 25 KB, so growth is a decision, not an accident.
+
 ## Decisions log
 
 | Date | Decision | Why |
@@ -158,3 +168,7 @@ Sources: [WaniKani review](https://www.mezzoguild.com/wanikani-review), [Anki vs
 | 2026-12-07 | Blocklist from SecLists' 10k list, shipped in the server | MIT, 21 KB, works offline; online breach lookups would send hash prefixes to a third party from every install |
 | 2026-12-07 | Password change ends every session and rotates the current one | A thief holding a session must not survive the owner changing the password |
 | 2026-12-07 | Store a coarse device label per session, not the User-Agent | Enough for the owner to recognise a device; less data that could fingerprint them |
+| 2026-12-07 | Split rarely used pages with React.lazy; prefetch practice from the deck page | Learners arriving by a deck link download 40 % less script; practice still starts at once |
+| 2026-12-07 | Brotli copies at build time, served by serveStatic `precompressed` | Best compression without per-request CPU; no new dependency |
+| 2026-12-07 | Settings in the page and a deck preload, instead of server rendering | Removes the two waits that mattered (config, deck) without a second rendering path |
+| 2026-12-07 | Performance budget in CI (95 KB first-load JS, brotli) | Keeps phones fast as features land; raising it is a visible change |

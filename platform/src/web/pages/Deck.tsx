@@ -5,6 +5,7 @@ import type { PracticeDeck, SkillMode } from '../../core/types';
 import { api, langName } from '../api';
 import { BrandBar, brandStyle, ErrorNote, ReportButton, Spinner } from '../components/ui';
 import { SaveOffline } from '../offline/SaveOffline';
+import { preloadPractice } from './lazy';
 
 export const MODE_INFO: Record<SkillMode, { title: string; icon: string; text: string }> = {
   vocab: { title: 'Words', icon: '🧠', text: 'Recall the meaning, then pick it.' },
@@ -32,6 +33,8 @@ export function DeckPage() {
   useEffect(() => {
     if (data) api.progress(data.deck.id, 'vocab').then((r) => setStats(r.stats), () => {});
   }, [data]);
+  // The practice screens load while the learner reads the deck page, so a mode starts at once.
+  useEffect(preloadPractice, []);
 
   if (error)
     return (

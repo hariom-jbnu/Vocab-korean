@@ -36,8 +36,33 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 14 | Installable app and offline practice: service worker, Save for offline, offline notice, update prompt | done |
 | 15 | Learner data rights: download all my data, delete my account; queued answers stay with their account on shared devices | done |
 | 16 | Account security: password rules (NIST), change password, signed-in devices, change name | done |
+| 17 | First load on phones: code splitting, build-time brotli, settings in the page, deck preload, size budget in CI | done |
 
 ## Log
+
+### Cycle 17: a faster first visit on phones (done)
+
+**Audit**
+- Every page downloaded all of the site's code: 457 KB (143 KB gzip), of which the studio, editor, manual and admin pages are never used by most learners.
+- The home page drew nothing until `/api/me` and `/api/config` answered; a deck link fetched the deck only after all scripts had run. On Slow 4G with a 4x slower CPU the home page's LCP was 1.74 s.
+- Scripts were gzipped on every request; nothing stopped the bundle from growing.
+
+**Research** (RESEARCH.md §12): source-map attribution of the bundle, React.lazy, build-time brotli with `serveStatic({ precompressed })`, preload matching rules.
+
+**Changed**
+- Studio, editor, import, admin, manual, API reference, My learning, account and sign-in pages load when first opened (`src/web/pages/lazy.tsx`); the practice code loads while the deck page is read. A loading note appears only after 300 ms.
+- A page file that cannot be fetched reloads the tab once (stale tab after a release), then shows "This page could not load" with a Reload button.
+- Build makes `.br` and `.gz` copies of hashed files; the server sends them (`Content-Encoding: br`, `Vary`).
+- The server writes the site settings into the page and, on `/p/CODE`, preloads the deck (`server/http/page.ts`); the home page no longer waits for the session to draw.
+- `npm run size` checks first-load JavaScript (95 KB), CSS (10 KB) and the largest page file (25 KB), brotli; CI runs it after the build. `npm run perf` measures a first visit on a throttled phone.
+
+**Measured** (median of 3, Slow 4G + 4x CPU, first visit): home LCP 1.74 → 1.3 s, scripts 145 → 86 KB; deck link LCP 1.47 → 1.14 s; practice LCP 1.25 → 1.0 s. First-load JavaScript 82 KB brotli.
+
+**Tested**
+- 238 unit tests (3 new: settings in the page, deck preload only on deck links, a hostile Host header cannot break out of the data block).
+- 29 browser tests (4 new): the home page loads no lazy page and does not call `/api/config`; a deck link makes exactly one deck request and fetches the practice code ahead; scripts arrive as brotli with a year of caching; a page file that fails to load shows the way out (accessible), and going elsewhere clears it. The offline test still passes with split files.
+
+**Left for later**: self-hosting or subsetting fonts is not needed (system fonts); an image CDN for pictures; HTTP 103 Early Hints for the entry script.
 
 ### Cycle 16: passwords and signed-in devices (done)
 

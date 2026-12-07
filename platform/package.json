@@ -16,6 +16,8 @@
     "build": "tsc --noEmit && npm run build:web && npm run build:server",
     "build:web": "vite build",
     "build:server": "node scripts/build-server.mjs",
+    "size": "node scripts/check-bundle.mjs",
+    "perf": "node scripts/measure-first-load.mjs",
     "start": "NODE_ENV=production node --enable-source-maps dist/server/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

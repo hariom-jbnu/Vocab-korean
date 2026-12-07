@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { resolveRoute } from '../core/tenant';
 import { api } from './api';
@@ -5,21 +6,12 @@ import { useSession } from './session';
 import { answerOutbox } from './outbox';
 import { HomePage } from './pages/Home';
 import { DeckPage } from './pages/Deck';
-import { PracticePage } from './pages/Practice';
 import { CreatorPage } from './pages/Creator';
-import { LoginPage } from './pages/Login';
-import { StudioPage } from './pages/Studio';
-import { NewDeckPage } from './pages/NewDeck';
-import { EditDeckPage } from './pages/EditDeck';
-import { AdminPage } from './pages/Admin';
-import { DocsPage } from './pages/Docs';
-import { ApiReferencePage } from './pages/ApiReference';
-import { DashboardPage } from './pages/Dashboard';
-import { AccountPage } from './pages/Account';
+import { AccountPage, AdminPage, ApiReferencePage, DashboardPage, DocsPage, EditDeckPage, LoginPage, NewDeckPage, PageErrorBoundary, PageFallback, PracticePage, StudioPage } from './pages/lazy';
 import { OfflineBanners } from './offline/Banners';
 
 export function App() {
-  const { tenant, loading } = useSession();
+  const { tenant, configReady } = useSession();
   const { pathname } = useLocation();
   // On a creator subdomain (ravi.localhost), the home page is that creator's page.
   const tenantHome = tenant && pathname === '/';
@@ -29,21 +21,25 @@ export function App() {
       <Header />
       <OfflineBanners />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
-        <Routes>
-          <Route path="/" element={loading ? null : tenantHome ? <CreatorPage slug={tenant} /> : <HomePage />} />
-          <Route path="/p/:code" element={<DeckPage />} />
-          <Route path="/p/:code/:mode" element={<PracticePage />} />
-          <Route path="/me" element={<DashboardPage />} />
-          <Route path="/account" element={<AccountPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/studio" element={<StudioPage />} />
-          <Route path="/studio/new" element={<NewDeckPage />} />
-          <Route path="/studio/decks/:id" element={<EditDeckPage />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/docs" element={<DocsPage />} />
-          <Route path="/docs/api" element={<ApiReferencePage />} />
-          <Route path="*" element={<CatchAll />} />
-        </Routes>
+        <PageErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
+              <Route path="/" element={!configReady ? null : tenantHome ? <CreatorPage slug={tenant} /> : <HomePage />} />
+              <Route path="/p/:code" element={<DeckPage />} />
+              <Route path="/p/:code/:mode" element={<PracticePage />} />
+              <Route path="/me" element={<DashboardPage />} />
+              <Route path="/account" element={<AccountPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/studio" element={<StudioPage />} />
+              <Route path="/studio/new" element={<NewDeckPage />} />
+              <Route path="/studio/decks/:id" element={<EditDeckPage />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="/docs" element={<DocsPage />} />
+              <Route path="/docs/api" element={<ApiReferencePage />} />
+              <Route path="*" element={<CatchAll />} />
+            </Routes>
+          </Suspense>
+        </PageErrorBoundary>
       </main>
       <footer className="border-t border-slate-200 px-4 py-4 text-center text-xs text-slate-500">
         Local prototype · data stays on this computer ·{' '}

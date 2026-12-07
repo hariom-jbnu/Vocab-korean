@@ -35,6 +35,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=moderate
       - run: npm test
       - run: npm run build
+      - name: Performance budget (first-load JavaScript and CSS)
+        run: npm run size
 
   platform-e2e:
     runs-on: ubuntu-latest

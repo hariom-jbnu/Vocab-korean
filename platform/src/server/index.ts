@@ -5,11 +5,13 @@
  */
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import type { Context } from 'hono';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigError, loadConfig } from './config';
 import { createContainer } from './container';
 import { createApp } from './http/app';
+import { renderPage } from './http/page';
 import { createLogger } from './logger';
 import { WEB_DIR } from './paths';
 import { APP_VERSION } from './version';
@@ -45,14 +47,22 @@ function start() {
       log.fatal({ looked: index }, 'No built website found. Run "npm run build" first.');
       process.exit(1);
     }
-    // Hashed file names never change, so browsers may cache them for a year.
-    app.use('/assets/*', serveStatic({ root: WEB_DIR, onFound: (_path, ctx) => ctx.header('Cache-Control', 'public, max-age=31536000, immutable') }));
-    // The service worker, its manifest and the page itself must be checked on every visit, or an update never arrives.
-    for (const path of ['/sw.js', '/manifest.webmanifest', '/index.html']) app.use(path, serveStatic({ root: WEB_DIR, onFound: (_path, ctx) => ctx.header('Cache-Control', 'no-cache') }));
+    // The page itself, with the site settings and (on deck links) a deck preload; see http/page.ts.
+    // It must be checked on every visit, or an update never arrives.
+    const html = readFileSync(index, 'utf8');
+    const page = (ctx: Context) => {
+      ctx.header('Cache-Control', 'no-cache');
+      return ctx.html(renderPage(html, { host: ctx.req.header('host') ?? '', path: ctx.req.path, baseDomain: container.baseDomain, google: container.google.kind }));
+    };
+    app.get('/', page);
+    app.get('/index.html', page);
+    // Hashed file names never change, so browsers may cache them for a year. The build made .br and .gz copies (vite.config.ts).
+    app.use('/assets/*', serveStatic({ root: WEB_DIR, precompressed: true, onFound: (_path, ctx) => ctx.header('Cache-Control', 'public, max-age=31536000, immutable') }));
+    // The service worker and its manifest must be checked on every visit too.
+    for (const path of ['/sw.js', '/manifest.webmanifest']) app.use(path, serveStatic({ root: WEB_DIR, onFound: (_path, ctx) => ctx.header('Cache-Control', 'no-cache') }));
     app.use('*', serveStatic({ root: WEB_DIR }));
     // Any other page is handled by the website's router.
-    const html = readFileSync(index, 'utf8');
-    app.get('*', (ctx) => ctx.html(html));
+    app.get('*', page);
   }
 
   const stopHousekeeping = config.housekeepingMinutes > 0 ? container.housekeeping.start(config.housekeepingMinutes * 60_000) : () => {};

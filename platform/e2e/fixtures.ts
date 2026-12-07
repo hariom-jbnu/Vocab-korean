@@ -5,12 +5,15 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-export const test = base.extend<{ consoleErrors: string[] }>({
+export const test = base.extend<{ consoleErrors: string[]; allowConsole: RegExp[] }>({
+  /** Console errors a test expects (it breaks something on purpose); everything else still fails the test. */
+  allowConsole: [[], { option: true }],
   consoleErrors: [
-    async ({ page }, use) => {
+    async ({ page, allowConsole }, use) => {
       const errors: string[] = [];
       page.on('console', (m) => {
-        if (m.type() === 'error' && !/Failed to load resource: net::ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push(m.text());
+        if (m.type() !== 'error' || /Failed to load resource: net::ERR_INTERNET_DISCONNECTED/.test(m.text())) return;
+        if (!allowConsole.some((re) => re.test(m.text()))) errors.push(m.text());
       });
       page.on('pageerror', (e) => errors.push(String(e)));
       await use(errors);

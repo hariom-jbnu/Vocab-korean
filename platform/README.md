@@ -34,6 +34,8 @@ npm run e2e:install  # once: download Chromium for Playwright
 npm run reset     # delete the local database and uploads (backups are kept)
 npm run import:korean   # (re)import the 2,000-word Korean list from ../data/plan; progress is kept
 npm run build && npm start   # one process on http://localhost:8787, like production (plain node, bundled server)
+npm run size      # after a build: first-load JavaScript and CSS against the performance budget (CI runs it)
+npm run perf      # with npm start running: first visit on a throttled phone (Slow 4G, 4x CPU)
 npm run admin -- promote <username>   # make an account an admin (also: demote, list)
 npm run backup    # copy the database and uploads to .data/backups (safe while running)
 npm run backup -- --list
@@ -186,6 +188,7 @@ Every route is described in an OpenAPI 3.1 document at `/api/openapi.json` (impo
 - **Answers never get lost**: each answer is saved in the browser first and sent from an outbox with retries; an idempotency key makes a repeated send harmless.
 - **Installable and offline**: a Workbox service worker (vite-plugin-pwa) keeps the site on the device; "Save for offline" keeps a deck's words, progress, recordings and pictures. Updates wait for the learner's click. `sw.js`, the manifest and `index.html` are served with `Cache-Control: no-cache` so updates arrive.
 - **Uploads**: typed by their bytes, never by name or the browser's claim; pictures lose EXIF/XMP (GPS, camera) on the server, keeping only orientation.
+- **Fast first visit on phones**: pages other than home, deck and practice load on demand, the practice code loads while the deck page is read, scripts are brotli-compressed at build time, the page carries the site settings, and a deck link fetches the deck while the scripts load. First-load JavaScript is 82 KB brotli (was 143 KB gzip, the whole site in one file); on Slow 4G with a 4x slower CPU the home page shows in about 1.3 s (was 1.7 s). A size budget in CI keeps it there.
 - **Account security**: new passwords are checked against the most common passwords and the username, name and site name (NIST SP 800-63B, no composition rules); changing the password needs the current one and signs out every other device; the account page lists signed-in devices by a coarse label and can sign them out.
 - **Your data**: every learner (guests too) can download everything stored about them as one JSON file (`GET /api/me/export`) and delete their account with all it owns (`DELETE /api/me`, confirmed with the account name and password, in one transaction). On shared devices, answers still waiting to be sent belong to the account that gave them and are never sent under another.
 - **Graceful shutdown**: on Ctrl+C or SIGTERM the server finishes open requests, then closes the database.
