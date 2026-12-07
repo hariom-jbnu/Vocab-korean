@@ -52,7 +52,7 @@ export function DeckPage() {
 
   return (
     <div className="space-y-5" style={brandStyle(branding)}>
-      <BrandBar branding={branding} fallbackTitle={creator.displayName} right={<Link to={`/@${creator.slug}`} className="text-sm text-white/90 underline">More decks</Link>} />
+      <BrandBar branding={branding} fallbackTitle={creator.displayName} right={<Link to={`/@${creator.slug}`} className="tap text-sm text-white/90 underline">More decks</Link>} />
       {deck.moderationStatus === 'flagged' && <div className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">People reported this deck. It is under review, but you can still practice.</div>}
 
       <div className="card">
@@ -70,7 +70,7 @@ export function DeckPage() {
           </div>
           <div className="text-center">
             <div className="rounded-xl bg-slate-900 px-4 py-2 font-mono text-2xl font-bold tracking-[0.3em] text-white">{deck.code}</div>
-            <button className="mt-1 text-xs text-slate-500 underline" onClick={() => navigator.clipboard?.writeText(shareUrl)}>
+            <button className="tap text-xs text-slate-500 underline" onClick={() => navigator.clipboard?.writeText(shareUrl)}>
               Copy link
             </button>
           </div>
@@ -93,7 +93,7 @@ export function DeckPage() {
       <SaveOffline data={data} />
 
       <details className="card">
-        <summary className="cursor-pointer font-semibold">Words in this deck</summary>
+        <summary className="-my-2.5 cursor-pointer py-2.5 font-semibold">Words in this deck</summary>
         <ul className="mt-3 divide-y divide-slate-100">
           {cards.map((c) => (
             <li key={c.id} className="flex items-center gap-3 py-2">

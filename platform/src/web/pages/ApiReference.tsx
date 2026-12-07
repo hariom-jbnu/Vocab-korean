@@ -156,7 +156,7 @@ function Endpoint({ path, method, op }: { path: string; method: string; op: Oper
   const body = op.requestBody && Object.entries(op.requestBody.content)[0];
   return (
     <details id={op.operationId} className="rounded-lg border border-slate-200 bg-white">
-      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2">
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2.5">
         <span className="w-14 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-center font-mono text-xs font-semibold uppercase text-slate-700">{method}</span>
         <code className="break-all font-mono text-sm text-slate-900">{path}</code>
         <span className="text-sm text-slate-600">{op.summary}</span>

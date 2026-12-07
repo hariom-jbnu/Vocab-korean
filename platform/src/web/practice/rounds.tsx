@@ -335,7 +335,7 @@ export function ReadingRound({ card, data, firstTry, onDone }: RoundProps) {
               {label}: {hint}
             </span>
           ) : (
-            <button className="text-sm text-sky-700 underline" onClick={() => setHintShown(true)}>
+            <button className="tap text-sm text-sky-700 underline" onClick={() => setHintShown(true)}>
               Show {label.toLowerCase()} <span className="kbd">H</span>
             </button>
           )}

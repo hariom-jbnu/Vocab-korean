@@ -137,7 +137,7 @@ function NameEditor({ user }: { user: User }) {
         <h2 id="who-h" className="text-lg font-semibold">
           {user.displayName}
         </h2>
-        <button className="text-sm text-slate-600 underline" onClick={() => (setName(user.displayName), setEditing(true))}>
+        <button className="tap text-sm text-slate-600 underline" onClick={() => (setName(user.displayName), setEditing(true))}>
           Change name
         </button>
       </div>
@@ -273,7 +273,7 @@ function DevicesCard({ version }: { version: number }) {
                 <span className="ml-auto rounded-full bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-900">This device</span>
               ) : (
                 <button
-                  className="ml-auto text-sm underline"
+                  className="tap ml-auto text-sm underline"
                   disabled={busy !== null}
                   onClick={() => act(s.id, () => api.endSession(s.id))}
                   aria-label={`Sign out ${s.device}, signed in since ${day(s.createdAt)}`}

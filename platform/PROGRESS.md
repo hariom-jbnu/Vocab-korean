@@ -38,8 +38,30 @@ Each cycle: audit, research (see `RESEARCH.md`), build, test, checkpoint here. N
 | 16 | Account security: password rules (NIST), change password, signed-in devices, change name | done |
 | 17 | First load on phones: code splitting, build-time brotli, settings in the page, deck preload, size budget in CI | done |
 | 18 | Forgotten passwords: admin-made one-time reset links (Admin page and command line), labelled sign-in form | done |
+| 19 | Phones: no sideways scrolling, a Menu button for the header, 44 px tap targets, WCAG 2.2 checks in every browser test | done |
 
 ## Log
+
+### Cycle 19: every page works on a phone (done)
+
+**Audit** (every page at 375 px and 1280 px)
+- The manual was 784 px wide on a 375 px phone: one long code line widened the whole page.
+- The header's links scrolled sideways out of view; on a phone, Manual, Admin and the account page could not be reached from the header.
+- About 25 kinds of controls were smaller than 44 px to tap: header links (32 px), Copy link (16 px), Report (20 px), the small play buttons (22 px), editor and sign-in tabs (32 px), Quit, Change name.
+- The word list's flag button had no name for screen readers (just "⚑").
+
+**Research** (RESEARCH.md §14): WCAG 2.2 target sizes (2.5.8 AA 24 px, 2.5.5 AAA 44 px), CSS grid min-content sizing, the WAI-ARIA disclosure navigation pattern.
+
+**Changed**
+- Manual: the column fits the screen (`minmax(0, 1fr)`), code scrolls inside its box, and phones get a Contents list.
+- Header: below 768 px a Menu button opens the same links in 48 px rows (account and Sign out included); closes on a new page, Escape (focus back to the button) or a tap outside. The admin link is now called Admin (it holds reports and reset links).
+- Tap sizes: `.btn` is at least 44 px tall; a `tap` class makes small text buttons and links 44 by 44 without changing their look; play pills sit in a 44 px tap area; file pickers have a proper button.
+- The word list's flag button is named "Report this word".
+- Browser tests: `e2e/layout.spec.ts` checks 16 pages at 375 and 1280 px for sideways scrolling and small controls, and the menu by keyboard; axe now runs its WCAG 2.2 AA rules too and waits for transitions to finish before checking contrast.
+
+**Verified**
+- 33 browser tests pass (2 new); 247 unit tests pass; first-load JavaScript 82.4 KB of 95 KB.
+
 
 ### Cycle 18: a way back in after a forgotten password (done)
 

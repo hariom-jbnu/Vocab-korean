@@ -86,7 +86,7 @@ export function HomePage() {
               {koreanMain.code}
             </Link>
             <div className="min-w-0 flex-1">
-              <Link to={`/p/${koreanMain.code}`} className="text-lg font-semibold hover:underline">
+              <Link to={`/p/${koreanMain.code}`} className="tap text-lg font-semibold hover:underline">
                 {koreanMain.title}
               </Link>
               <p className="text-sm text-slate-600">{koreanMain.description}</p>

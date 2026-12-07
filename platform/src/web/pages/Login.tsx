@@ -44,7 +44,7 @@ export function LoginPage() {
       <div className="card">
         <div className="mb-4 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm">
           {(['login', 'register'] as const).map((m) => (
-            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`rounded-lg py-1.5 ${mode === m ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`min-h-11 rounded-lg ${mode === m ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>
               {m === 'login' ? 'Sign in' : 'Create account'}
             </button>
           ))}
@@ -85,8 +85,8 @@ export function LoginPage() {
           </button>
         </form>
         {mode === 'login' && (
-          <details className="mt-3 text-sm text-slate-600">
-            <summary className="cursor-pointer text-center text-brand underline">Forgot your password?</summary>
+          <details className="mt-1 text-sm text-slate-600">
+            <summary className="cursor-pointer py-3 text-center text-brand underline">Forgot your password?</summary>
             <p className="mt-2">
               Ask the person who runs this site for a reset link: it lets you choose a new password. If you signed up with Google, use Continue with Google below.
             </p>

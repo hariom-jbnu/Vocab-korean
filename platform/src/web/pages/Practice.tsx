@@ -95,7 +95,7 @@ function Runner({ data, mode, onRestart }: { data: PracticeDeck; mode: SkillMode
     <div className="mx-auto max-w-2xl space-y-4" style={brandStyle(branding)}>
       <BrandBar branding={branding} fallbackTitle={creator.displayName} />
       <div className="flex items-center gap-3 text-sm">
-        <Link to={`/p/${deck.code}`} className="text-slate-500 hover:text-slate-800">
+        <Link to={`/p/${deck.code}`} className="tap text-slate-500 hover:text-slate-800">
           ✕ Quit
         </Link>
         <span className="font-semibold">

@@ -51,7 +51,7 @@ export function AdminPage() {
               <span className="font-semibold">{first.targetTitle}</span>
               <StatusBadge status={first.targetStatus} />
               {first.deckCode && (
-                <Link to={`/p/${first.deckCode}`} className="font-mono text-sm text-brand underline">
+                <Link to={`/p/${first.deckCode}`} className="tap font-mono text-sm text-brand underline">
                   {first.deckCode}
                 </Link>
               )}

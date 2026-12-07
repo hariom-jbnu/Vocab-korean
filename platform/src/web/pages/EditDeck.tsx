@@ -48,7 +48,7 @@ export function EditDeckPage() {
 
   return (
     <div className="space-y-5" style={brandStyle(branding)}>
-      <Link to="/studio" className="text-sm text-slate-500 hover:text-slate-800">
+      <Link to="/studio" className="tap text-sm text-slate-500 hover:text-slate-800">
         ← Your studio
       </Link>
       {params.get('created') && (
@@ -71,7 +71,7 @@ export function EditDeckPage() {
       )}
       <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-sm">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`rounded-lg px-3 py-1.5 whitespace-nowrap ${tab === t.id ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>
+          <button key={t.id} onClick={() => setTab(t.id)} className={`min-h-11 rounded-lg px-3 whitespace-nowrap ${tab === t.id ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>
             {t.label}
           </button>
         ))}

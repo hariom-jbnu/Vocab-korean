@@ -24,20 +24,38 @@ const SECTIONS = [
 export function DocsPage() {
   const r = DEFAULT_RULES;
   return (
-    <div className="grid gap-8 lg:grid-cols-[200px_1fr]">
+    // minmax(0, 1fr): a long code line scrolls inside its box instead of widening the page on a phone.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
       <nav className="top-20 hidden self-start text-sm lg:sticky lg:block">
         <div className="mb-2 font-semibold">Manual</div>
         <ul className="space-y-1">
           {SECTIONS.map(([id, label]) => (
             <li key={id}>
-              <a href={`#${id}`} className="text-slate-600 hover:text-slate-900">
+              <a href={`#${id}`} className="block py-0.5 text-slate-600 hover:text-slate-900">
                 {label}
               </a>
             </li>
           ))}
         </ul>
       </nav>
-      <article className="prose-doc max-w-3xl">
+      <article className="prose-doc max-w-3xl min-w-0">
+        <details className="group mb-6 rounded-xl border border-slate-200 bg-white px-4 lg:hidden">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between font-semibold">
+            Contents
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5 text-slate-500 group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="M5 8l5 5 5-5" />
+            </svg>
+          </summary>
+          <ul className="mb-3 list-none! pl-0!">
+            {SECTIONS.map(([id, label]) => (
+              <li key={id}>
+                <a href={`#${id}`} className="flex min-h-11 items-center text-slate-700 no-underline">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
         <h1 className="text-3xl font-bold">Manual</h1>
         <p className="mt-2">
           This is a local prototype of a vocabulary and skills practice site for many teachers and many languages. Everything runs on your own computer: the database is one file and uploads go in one
@@ -365,7 +383,7 @@ export function DocsPage() {
           <li>
             Each deck or word has a status: <b>active</b>, <b>flagged</b> (still usable, shows “under review”) or <b>hidden</b> (the code says “not found”).
           </li>
-          <li>Reports from 3 different people flag it automatically; 10 hide it. An admin decides in the Reports page, which closes the reports.</li>
+          <li>Reports from 3 different people flag it automatically; 10 hide it. An admin decides on the Admin page, which closes the reports.</li>
           <li>Rate limits: 10 new decks per hour per account and per network address, 20 reports per hour, plus limits on sign-up, sign-in and uploads.</li>
           <li>Uploads accept only images (2 MB) and audio (5 MB) of known types.</li>
         </ul>

@@ -109,11 +109,11 @@ export function DashboardPage() {
                   {t.misses} of {t.answers} missed
                   {t.leech && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">leech</span>}
                 </span>
-                <Link to={`/p/${t.deckCode}`} className="font-mono text-sm text-brand underline">
+                <Link to={`/p/${t.deckCode}`} className="tap font-mono text-sm text-brand underline">
                   {t.deckCode}
                 </Link>
                 <button
-                  className="text-sm underline"
+                  className="tap text-sm underline"
                   disabled={busy === t.cardId}
                   onClick={() => toggle(t.cardId, () => api.pauseWord({ deckId: t.deckId, cardId: t.cardId, reason: t.leech ? 'leech' : 'manual' }))}
                 >
@@ -139,7 +139,7 @@ export function DashboardPage() {
                 <span className="ml-auto text-sm text-slate-500">
                   {w.reason === 'leech' ? 'kept slipping' : 'paused'} · {new Date(w.pausedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
                 </span>
-                <Link to={`/p/${w.deckCode}`} className="font-mono text-sm text-brand underline" title={w.deckTitle}>
+                <Link to={`/p/${w.deckCode}`} className="tap font-mono text-sm text-brand underline" title={w.deckTitle}>
                   {w.deckCode}
                 </Link>
                 <button className="text-sm font-medium underline" disabled={busy === w.cardId} onClick={() => toggle(w.cardId, () => api.resumeWord(w.cardId))}>
@@ -213,7 +213,7 @@ function GoalTile({ goal, onSaved }: { goal: DashboardData['goal']; onSaved: () 
       <div className="flex items-baseline justify-between">
         <span className="text-sm text-slate-500">Today’s goal</span>
         {!editing && (
-          <button className="text-sm text-brand underline" onClick={() => setEditing(true)}>
+          <button className="tap text-sm text-brand underline" onClick={() => setEditing(true)}>
             Change
           </button>
         )}

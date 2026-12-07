@@ -41,9 +41,19 @@ export function outboxSize(page: Page): Promise<number> {
   });
 }
 
-/** WCAG 2.x A and AA problems that matter (serious or critical), with where they are. */
+/** WCAG 2.2 A and AA problems (target size included) that matter (serious or critical), with where they are. */
 export async function a11yProblems(page: Page): Promise<string[]> {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  // Colors caught halfway through a transition (a button turning from primary to ghost) are not what anyone reads.
+  // Endless ones (a pulsing play button) never finish, so only finite ones are waited for.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   return result.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map(
@@ -53,6 +63,33 @@ export async function a11yProblems(page: Page): Promise<string[]> {
           .map((n) => `${n.target.join(' ')} ${n.html.slice(0, 120)} ${n.failureSummary?.split('\n').slice(1, 2).join('') ?? ''}`)
           .join(' | ')})`,
     );
+}
+
+/**
+ * Layout problems on the page as it is now: the page scrolling sideways, and
+ * controls smaller than `minTarget` px to tap (44 on a phone, WCAG 2.5.5; 24
+ * with a mouse, WCAG 2.5.8). Links inside running text are exempt, as WCAG
+ * allows; visually hidden inputs (1 px) are skipped.
+ */
+export async function layoutProblems(page: Page, minTarget: number): Promise<string[]> {
+  return page.evaluate((min) => {
+    const problems: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) problems.push(`page is ${root.scrollWidth} px wide in a ${root.clientWidth} px window`);
+    for (const el of document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [role=button]')) {
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden') continue;
+      const inText = el.tagName === 'A' && style.display === 'inline' && /^(P|LI|TD|SPAN|SMALL|FOOTER|LABEL|B)$/.test(el.parentElement?.tagName ?? '');
+      if (inText) continue;
+      if (box.width < min || box.height < min) {
+        const name = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('type') || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+        problems.push(`${el.tagName.toLowerCase()} "${name}" is ${Math.round(box.width)}x${Math.round(box.height)}`);
+      }
+    }
+    return problems;
+  }, minTarget);
 }
 
 /**

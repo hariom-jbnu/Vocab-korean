@@ -42,15 +42,13 @@ export function useSpeaker(deck: PracticeDeck['deck']) {
   return { play, hasTts, lang };
 }
 
+/** A play button. The pill can be small; the area that reacts to a tap is always at least 44 x 44 px. */
 export function SpeakButton({ onClick, label = 'Play', small }: { onClick: () => void; label?: string; small?: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 ${small ? 'px-2 py-0.5 text-xs' : 'px-3 py-1.5 text-sm'}`}
-      aria-label={label}
-    >
-      🔊 {small ? '' : label}
+    <button type="button" onClick={onClick} className="group tap justify-center rounded-full" aria-label={label}>
+      <span className={`inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white text-slate-700 group-hover:bg-slate-50 ${small ? 'px-2 py-0.5 text-xs' : 'px-3 py-1.5 text-sm'}`}>
+        🔊 {small ? '' : label}
+      </span>
     </button>
   );
 }

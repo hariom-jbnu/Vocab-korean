@@ -124,7 +124,12 @@ export function ReportButton({ targetType, targetId, label = 'Report', className
 
   return (
     <>
-      <button type="button" className={`text-sm text-slate-500 underline-offset-2 hover:text-red-700 hover:underline ${className}`} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        aria-label={label ? undefined : `Report this ${targetType === 'card' ? 'word' : 'deck'}`}
+        className={`tap justify-center text-sm text-slate-500 underline-offset-2 hover:text-red-700 hover:underline ${className}`}
+        onClick={() => setOpen(true)}
+      >
         ⚑ {label}
       </button>
       {open && (
